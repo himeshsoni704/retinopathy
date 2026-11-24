@@ -13,7 +13,7 @@ from torch.nn import functional as F
 from torch.utils.data import DataLoader
 
 from .data import Photos, read_manifest
-from .networks import build
+from .networks import build, tune_grader
 from .runtime import precision, autocast, environment, Profile, protect_all
 
 
@@ -117,6 +117,8 @@ def train(args):
     val_data = data_for(frame,"select",args)
     device = device_for(args.device)
     net = build(args.task,args.arch,args.size,not args.scratch,args.retinal_weights).to(device)
+    if args.task == "grade":
+        tune_grader(net,args.arch,getattr(args,"tune","default"),getattr(args,"last",1))
     params = [{"params": [p for p in net.encoder.parameters() if p.requires_grad], "lr":1e-4},
               {"params": [p for name,p in net.named_parameters() if not name.startswith("encoder.")], "lr":1e-3}]
     opt = torch.optim.AdamW(params, weight_decay=1e-4)
@@ -185,6 +187,7 @@ def train(args):
                       seed=args.seed, temperatures=temps, runtime=environment(device),
                       profile=profile.finish(), precision=mode, history=history,
                       parameter_count=sum(p.numel() for p in net.parameters()),
+                      trainable_parameter_names=[n for n,p in net.named_parameters() if p.requires_grad],
                       trainable_parameters=sum(p.numel() for p in net.parameters() if p.requires_grad),
                       condition_profile_sha256=digest(args.condition_profile) if getattr(args,"condition_profile",None) else None,
                       accumulation_reduction="mean of microbatch losses; actual tail window", selection_score=float(best),
@@ -195,4 +198,3 @@ def train(args):
     summary = {k:v for k,v in checkpoint.items() if k != "state"}
     summary["checkpoint_bytes"] = out.stat().st_size
     out.with_suffix(out.suffix+".json").write_text(json.dumps(summary,indent=2))
-

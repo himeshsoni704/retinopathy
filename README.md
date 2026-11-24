@@ -156,3 +156,10 @@ pilot command, dataset audits, explicit precision, prepared-image caching, light
 architectures, training-donor-conditioned corruption, offline I-JEPA/DINOv2/grader
 representations, and controlled reliability ablations. Existing defaults remain unchanged.
 New modules do not constitute real-data or GPU performance results.
+
+### Biomarker specialist experiments
+
+The optional [specialist workflow](docs/BIOMARKERS.md) trains independent mask-supervised
+CNNs, compares global CNN/ViT/RETFound graders, calibrates fusion, and refits the
+logistic error checker. Run `python run_biomarkers.py --help` for the study CLI or
+`python smoke_biomarkers.py --out runs/biomarker-smoke` for a synthetic CPU check.

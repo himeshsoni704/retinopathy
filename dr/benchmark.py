@@ -4,14 +4,16 @@ import gc
 import json
 from pathlib import Path
 import torch
-from .networks import build
+from .networks import build, tune_grader
 from .training import device_for
 from .runtime import precision, autocast, environment, Profile, protect
 
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--arch',choices=['r50','r18','mobilenetv3','efficientnetb0'],default='r50')
+    p.add_argument('--arch',choices=['r50','r18','mobilenetv3','efficientnetb0','vit','retfound'],default='r50')
+    p.add_argument('--tune',choices=['default','head','late','full'],default='default')
+    p.add_argument('--last',type=int,default=2)
     p.add_argument('--size',type=int,default=320); p.add_argument('--batch',type=int,default=2)
     p.add_argument('--accumulate',type=int,default=4); p.add_argument('--steps',type=int,default=20)
     p.add_argument('--warmup',type=int,default=3); p.add_argument('--seed',type=int,default=11)
@@ -24,7 +26,9 @@ def main():
         mode=precision(device,requested)
         torch.manual_seed(a.seed)
         net=build('grade',a.arch,a.size).to(device).train()
-        optimizer=torch.optim.AdamW(net.parameters(),lr=1e-4)
+        tune_grader(net,a.arch,a.tune,a.last)
+        net.train()
+        optimizer=torch.optim.AdamW((p for p in net.parameters() if p.requires_grad),lr=1e-4)
         scaler=torch.amp.GradScaler('cuda',enabled=mode=='fp16')
         x=torch.randn(a.batch,3,a.size,a.size,device=device)
         y=torch.arange(a.batch,device=device)%5

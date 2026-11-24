@@ -59,6 +59,8 @@ def classifier_summary(frame):
     return {"evaluable":len(y),"accuracy":(pred==y).mean(),"grade_mae":np.abs(pred-y).mean(),
             "qwk":cohen_kappa_score(y,pred,labels=range(5),weights="quadratic") if len(set(y)|set(pred))>1 else np.nan,
             "macro_f1":f1_score(y,pred,labels=range(5),average="macro",zero_division=0),
+            "grade1_recall":(pred[y==1]==1).mean() if (y==1).any() else np.nan,
+            "referable_sensitivity":(b[truth]>=.5).mean() if truth.any() else np.nan,
             "grade_ece":ece(p.max(1),y==pred),"ref_ece":ece(b,truth),
             "ref_auroc":roc_auc_score(truth,b) if truth.min()!=truth.max() else np.nan,
             "ref_auprc":average_precision_score(truth,b) if truth.min()!=truth.max() else np.nan,
@@ -173,11 +175,12 @@ def evaluate(args):
                     overlaps.append({"group":group,"target":target,"budget":c,"A":x,"B":z,
                                      "jaccard":(a&b).sum()/(a|b).sum() if (a|b).any() else np.nan})
             if args.bootstrap and group in ("all","natural","synthetic") and known.any():
-                for other in ("P2","P3","P5"):
-                    lo,hi = paired_bootstrap(t[known].reset_index(drop=True),y,all_scores["P6"][known],
+                for primary,other in ([("P6",s) for s in ("P2","P3","P5")] +
+                                      ([("P6B","P6")] if "P6B" in all_scores else [])):
+                    lo,hi = paired_bootstrap(t[known].reset_index(drop=True),y,all_scores[primary][known],
                                              all_scores[other][known],args.bootstrap,rng)
-                    intervals.append({"group":group,"target":target,"comparison":"P6-"+other,
-                                      "augrc_difference":augrc(y,all_scores["P6"][known])-augrc(y,all_scores[other][known]),
+                    intervals.append({"group":group,"target":target,"comparison":primary+"-"+other,
+                                      "augrc_difference":augrc(y,all_scores[primary][known])-augrc(y,all_scores[other][known]),
                                       "lower95":lo,"upper95":hi})
     for key,values in (("policies",results),("grading",grades),("strata",strata),("overlap",overlaps),
                        ("bootstrap",intervals),("risk_coverage",curves),("classifier_bootstrap",classifier_ci)):
@@ -195,4 +198,3 @@ def evaluate(args):
                         "referable_share":(table.grade[selected]>=2).mean()})
     pd.DataFrame(retakes).to_csv(out/"retakes.csv",index=False)
     decisions.to_csv(out/"decisions.csv",index=False)
-

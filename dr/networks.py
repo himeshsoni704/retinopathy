@@ -19,12 +19,53 @@ class Heads(nn.Module):
         self.primary = nn.Linear(features, {"grade":5,"quality":3,"damage":8}[task])
         self.secondary = nn.Linear(features, {"grade":1,"damage":8}[task]) if task != "quality" else None
 
+    def train(self, mode=True):
+        super().train(mode)
+        if mode:
+            freeze_stats(self.encoder)
+        return self
+
     def forward(self, x):
         if self.frozen:
             self.encoder.eval()
         features = self.encoder(x).flatten(1)
         first = self.primary(features)
         return first, self.secondary(features) if self.secondary is not None else None
+
+
+def freeze_stats(encoder):
+    """Honor frozen stages during train(), including BatchNorm and dropout."""
+    for module in encoder.modules():
+        params = list(module.parameters())
+        if params and not any(p.requires_grad for p in params):
+            module.eval()
+
+
+def tune(encoder, stages, policy, last):
+    if policy == "late" and not 1 <= last <= len(stages):
+        raise ValueError(f"last must be between 1 and {len(stages)}")
+    encoder.requires_grad_(policy == "full")
+    if policy == "late":
+        for stage in stages[-last:]:
+            stage.requires_grad_(True)
+
+
+def tune_grader(net, arch, policy, last):
+    if policy == "default":
+        return
+    enc = net.encoder
+    if arch == "vit":
+        stages = list(enc.encoder.layers.children())
+    elif arch == "retfound":
+        stages = list(enc.blocks)
+    elif hasattr(enc, "layer4"):
+        stages = [enc.layer1, enc.layer2, enc.layer3, enc.layer4]
+    else:
+        stages = list(enc.features)
+    tune(enc, stages, policy, last)
+    if policy == "late" and arch in ("vit","retfound"):
+        (enc.encoder.ln if arch == "vit" else enc.fc_norm).requires_grad_(True)
+    net.frozen = policy == "head"
 
 
 def retfound(size, weights):
@@ -88,4 +129,3 @@ def restore(path, device):
     net = build(data["task"], data["arch"], data["size"])
     net.load_state_dict(data.pop("state"))
     return net.eval().to(device), data
-

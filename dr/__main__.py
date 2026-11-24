@@ -70,6 +70,8 @@ def main():
     p.add_argument("--task",choices=["grade","quality","damage"],required=True)
     p.add_argument("--arch",choices=["r50","r18","mobilenetv3","efficientnetb0","vit","retfound"],default="r50")
     p.add_argument("--retinal-weights")
+    p.add_argument("--tune",choices=["default","head","late","full"],default="default")
+    p.add_argument("--last",type=positive,default=1)
     p.add_argument("--epochs",type=positive,default=50)
     p.add_argument("--accumulate",type=positive,default=1)
     p.add_argument("--condition-profile", help="Audited training-donor corruption profile JSON")
@@ -116,4 +118,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

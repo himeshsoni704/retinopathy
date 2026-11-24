@@ -29,7 +29,7 @@ def read_manifest(path):
     if frame.groupby("patient").split.nunique().max() > 1:
         raise ValueError("Patient crosses partitions")
     frame["path"] = [str((path.parent / p).resolve()) for p in frame.path]
-    if frame.path.duplicated().any() or not set(frame.split) <= set(SPLITS)|{"external"}:
+    if frame.path.duplicated().any() or not set(frame.split) <= set(SPLITS)|{"external","fusion"}:
         raise ValueError("Duplicate image paths or unknown split names")
     if not set(frame.grade) <= set(range(-1,5)) or not set(frame.quality) <= set(range(-1,3)):
         raise ValueError("Use grade 0..4, quality 0..2, or -1 for unknown")
@@ -94,7 +94,7 @@ class Photos(Dataset):
     def __len__(self):
         return len(self.items)
 
-    def __getitem__(self, index):
+    def view(self, index):
         row_id, op, level = self.items[index]
         row = self.frame.iloc[row_id]
         rng = np.random.default_rng(seed_for(self.seed, self.epoch, row.image, op, level))
@@ -122,10 +122,15 @@ class Photos(Dataset):
             if rng.random() < .5:
                 image = TF.hflip(image)
             image = TF.rotate(image, int(rng.choice([0,90,180,270])))
-        return {"x": TF.normalize(TF.to_tensor(image), MEAN, STD),
+        return image, {
                 "grade": int(row.grade), "quality": int(row.quality),
                 "image": str(row.image), "patient": str(row.patient),
                 "family": "+".join(FAMILY_OF[o] for o,s in spec) or "original",
                 "variant": "+".join(f"{o}-{s}" for o,s in spec) or "original",
                 "split": row.split, "present": present, "severity": severity}
 
+
+    def __getitem__(self, index):
+        image, row = self.view(index)
+        row["x"] = TF.normalize(TF.to_tensor(image), MEAN, STD)
+        return row

@@ -23,7 +23,7 @@ def entropy(p):
     return -(p*np.log(np.maximum(p,1e-12))).sum(axis=-1)
 
 
-def collect(data, args):
+def collect(data, args, pooled=None):
     device = device_for(args.device)
     mode = precision(device, getattr(args,"precision","auto"), training=False)
     batches = loader(data,args)
@@ -64,7 +64,16 @@ def collect(data, args):
                 if position == 0:
                     rows.extend(zip(batch["image"],batch["patient"],batch["grade"].tolist(),
                                     batch["quality"].tolist(),batch["split"],batch["family"],batch["variant"]))
-                a,b = net(x)
+                if pooled is not None and position == 0:
+                    # Capture only the original view from the first ensemble member.
+                    handle = net.encoder.register_forward_hook(
+                        lambda module, inputs, output: pooled.append(output.flatten(1).float().cpu().numpy()))
+                    try:
+                        a,b = net(x)
+                    finally:
+                        handle.remove()
+                else:
+                    a,b = net(x)
                 if expected == "grade":
                     tg,tr = ck["temperatures"]
                     p = (a.float()/tg).softmax(-1).cpu().numpy()
@@ -123,4 +132,3 @@ def extract(args):
              condition_profile_sha256=digest(args.condition_profile) if getattr(args,"condition_profile",None) else None,
              runtime=environment(device_for(args.device)), profile=profile.finish(), patients=int(table.patient.nunique())), indent=2))
     print(f"{len(table)} rows saved to {path}")
-

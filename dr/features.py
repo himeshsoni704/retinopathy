@@ -23,7 +23,7 @@ def entropy(p):
     return -(p*np.log(np.maximum(p,1e-12))).sum(axis=-1)
 
 
-def collect(data, args, pooled=None):
+def collect(data, args, pooled=None, auxiliary_cache=None):
     device = device_for(args.device)
     mode = precision(device, getattr(args,"precision","auto"), training=False)
     batches = loader(data,args)
@@ -39,6 +39,11 @@ def collect(data, args, pooled=None):
     view_mean = np.zeros((n,5))
     member_entropy = np.zeros(n)
     refer = np.zeros(n)
+    # Run-local reuse is restricted to the very same deterministic view dataset.
+    cache_key = (data, meta["damage"], meta["quality"], args.size, str(device), mode, args.batch)
+    cached = auxiliary_cache.get(cache_key) if auxiliary_cache is not None else None
+    if cached is not None:
+        checkpoint_paths = args.graders
     q = np.empty((n,3))
     d = np.empty((n,8))
     kinds = np.empty((n,8))
@@ -100,6 +105,12 @@ def collect(data, args, pooled=None):
     table["ref_probability"] = refer/m
     table[U] = np.column_stack([1-mean.max(axis=1),entropy(mean),
                                np.maximum(0,entropy(mean)-member_entropy/m),entropy(view_mean/(4*m))])
+    if cached is not None:
+        cached_run, cached_rows, d, q, kinds = cached
+        if cached_run != run_id or cached_rows != rows:
+            raise ValueError("Cached auxiliary features differ in manifest or row identity")
+    elif auxiliary_cache is not None:
+        auxiliary_cache[cache_key] = (run_id, rows, d, q, kinds)
     table[D], table[Q] = d,q
     table[["present_"+f for f in FAMILIES]] = kinds
     meta.update(arch=arch,training_manifest=run_id)

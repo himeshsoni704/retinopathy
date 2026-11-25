@@ -21,6 +21,15 @@ def seed_for(*parts):
     return int.from_bytes(hashlib.sha256(payload).digest()[:8], "little")
 
 
+def field_box(image, path):
+    field = np.asarray(image).max(axis=2) > 12
+    xs = np.flatnonzero(field.any(axis=0))
+    if not len(xs):
+        raise ValueError(f"No visible field in {path}")
+    ys = np.flatnonzero(field.any(axis=1))
+    return int(xs[0]), int(ys[0]), int(xs[-1]+1), int(ys[-1]+1)
+
+
 def prepare(path, size, cache_dir=None):
     if cache_dir:
         source = Path(path).resolve()
@@ -42,12 +51,7 @@ def prepare(path, size, cache_dir=None):
         return image
     with Image.open(path) as source:
         image = source.convert("RGB")
-    arr = np.asarray(image)
-    field = arr.max(axis=2) > 12
-    ys, xs = np.where(field)
-    if not len(xs):
-        raise ValueError(f"No visible field in {path}")
-    image = image.crop((xs.min().item(), ys.min().item(), xs.max().item()+1, ys.max().item()+1))
+    image = image.crop(field_box(image,path))
     side = max(image.size)
     canvas = Image.new("RGB", (side, side))
     canvas.paste(image, ((side-image.width)//2, (side-image.height)//2))
@@ -63,7 +67,6 @@ def degrade(image, op, level, rng):
     if not mask.any():
         raise ValueError("No visible retinal field")
     h, w = mask.shape
-    y, x = np.mgrid[:h, :w]
     if op == "defocus":
         out = gaussian_filter(arr, ((1, 2, 3, 4, 6)[i],)*2+(0,))
     elif op == "motion":
@@ -76,6 +79,7 @@ def degrade(image, op, level, rng):
         np.add.at(kernel, (rows, cols), 1)
         out = convolve(arr, (kernel/kernel.sum())[:, :, None], mode="nearest")
     elif op == "vignette":
+        y, x = np.ogrid[:h, :w]
         radius = np.minimum(1, ((x-w/2)/(w/2))**2 + ((y-h/2)/(h/2))**2)
         out = arr*(1-(.10,.20,.35,.50,.65)[i]*radius[..., None])
     elif op == "dark":
@@ -92,6 +96,7 @@ def degrade(image, op, level, rng):
     elif op == "spots":
         cy, cx = np.argwhere(mask)[rng.integers(mask.sum())]
         radius = np.sqrt(mask.sum()*(.01,.02,.04,.06,.08)[i]/np.pi)
+        y, x = np.ogrid[:h, :w]
         alpha = np.clip(1-np.hypot(x-cx, y-cy)/radius, 0, 1)
         out = arr*(1-.9*alpha[..., None])
     elif op == "noise":
@@ -111,4 +116,3 @@ def sample_spec(rng, mixture=False, exclude=None):
     count = int(rng.integers(2,4)) if mixture else 1
     return [(str(rng.choice(OPERATORS[f])), int(rng.integers(1,6)))
             for f in rng.choice(families, count, replace=False)]
-

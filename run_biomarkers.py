@@ -8,7 +8,7 @@ import sys
 import numpy as np
 import pandas as pd
 
-from dr.biomarker_fusion import experiment, local_table, make_views
+from dr.biomarker_fusion import GlobalViews, experiment, local_table, make_views
 from dr.confirm import freeze_selection
 from dr.data import read_manifest
 from dr.runtime import environment
@@ -135,8 +135,12 @@ def main():
                "--exposure-operator",a.exposure_operator,"--noise-operator",a.noise_operator,
                "--presence-threshold",a.presence_threshold)
     local = {}
+    global_views = {}
+    auxiliary_cache = {}
     for split in ("fusion","cal","fit","policy"):
-        local[split] = local_table(make_views(frame,split,a),[v["checkpoint"] for v in winners.values()],a)
+        photos = make_views(frame,split,a)
+        global_views[split] = GlobalViews(photos,a.size)
+        local[split] = local_table(photos,[v["checkpoint"] for v in winners.values()],a)
         local[split].to_csv(out/f"{split}.local.csv",index=False)
     ranking = []
     for arch in a.archs:
@@ -157,7 +161,7 @@ def main():
                     module("dr","train",*training,"--task","grade","--grade-eligibility",eligibility,"--arch",arch,"--tune",policy,"--last",a.last,
                            "--out",checkpoint,*extra)
                     a.graders = [str(checkpoint)]
-                    ranking.extend(experiment(frame,local,a,path,{k:v["sha256"] for k,v in winners.items()}))
+                    ranking.extend(experiment(global_views,local,a,path,{k:v["sha256"] for k,v in winners.items()},auxiliary_cache))
     board = pd.DataFrame(ranking).sort_values(
         ["coverage_shortfall","missed_referable_rate","selective_risk","qwk","experiment","arm"],
         ascending=[True,True,True,False,True,True])

@@ -171,7 +171,8 @@ def train(args):
         score = validation(net,val_batches,args,device,class_weights)
         history.append(dict(epoch=epoch+1, validation=float(score), seconds=time.perf_counter()-epoch_start,
                             training_samples=len(train_data), microbatches=len(batches)))
-        print(f"epoch={epoch+1} validation={score:.5f}",flush=True)
+        print(f"{args.task}/{args.arch} epoch={epoch+1}/{args.epochs} validation={score:.5f} "
+              f"seconds={history[-1]['seconds']:.1f}",flush=True)
         if score > best:
             best, stale = score, 0
             best_state = {k:v.detach().cpu().clone() for k,v in net.state_dict().items()}

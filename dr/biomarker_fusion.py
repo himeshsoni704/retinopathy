@@ -181,14 +181,13 @@ def permute_local_evidence(table, columns, seed):
     return shuffled, moved
 
 
-def experiment(frame, local, args, path, identities):
+def experiment(views_by_split, local, args, path, identities, auxiliary_cache):
     from argparse import Namespace
     tables,zs = {},{}
     profile = Profile(device_for(args.device))
     for split,local_features in local.items():
-        views = make_views(frame,split,args)
         pooled = []
-        table,meta = collect(GlobalViews(views,args.size),args,pooled)
+        table,meta = collect(views_by_split[split],args,pooled,auxiliary_cache)
         keys = ["image","variant"]
         if not table[keys].equals(local_features[keys]):
             raise ValueError("Global and local views differ in identity or order")

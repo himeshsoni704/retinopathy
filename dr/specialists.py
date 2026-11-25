@@ -1,4 +1,5 @@
 """Mask-supervised, independently trainable retinal specialists."""
+import time
 from pathlib import Path
 
 import numpy as np
@@ -12,7 +13,7 @@ from torchvision import models
 from torchvision.transforms import functional as TF
 
 from .data import MEAN, STD
-from .images import seed_for
+from .images import field_box, seed_for
 from .networks import freeze_stats, tune
 from .runtime import Profile, autocast, environment, precision
 from .training import device_for, digest
@@ -99,10 +100,7 @@ def annotation_rows(csv, kind, development):
 def canonical(row, kind, size):
     with Image.open(row.path) as f:
         photo = f.convert("RGB")
-    ys,xs = np.where(np.asarray(photo).max(2)>12)
-    if not len(xs):
-        raise ValueError(f"Empty retinal field: {row.image}")
-    box = (int(xs.min()),int(ys.min()),int(xs.max()+1),int(ys.max()+1))
+    box = field_box(photo,row.path)
     def align(im, nearest):
         crop = im.crop(box)
         side = max(crop.size)
@@ -175,7 +173,10 @@ def heatmaps(model, image, patch, batch, device):
 
 def detection_counts(score, mask, threshold):
     """One-to-one connected-component overlap at a fixed probability threshold."""
-    gt,n = ndimage.label(mask)
+    return _match_components(score, threshold, *ndimage.label(mask))
+
+
+def _match_components(score, threshold, gt, n):
     pred,m = ndimage.label(score>=threshold)
     both = (pred>0)&(gt>0)
     pairs, areas = np.unique(np.stack([pred[both],gt[both]],axis=1),axis=0,return_counts=True)
@@ -199,8 +200,9 @@ def validate(model, rows, kind, args, patch, device):
         for c,(score,target) in enumerate(zip(maps,mask)):
             dice[c] += [2*((score>=.5)&target).sum(),(score>=.5).sum()+target.sum()]
             if kind!="vessel":
+                gt, n = ndimage.label(target)
                 for t,cut in enumerate(thresholds):
-                    counts[c,t] += detection_counts(score,target,cut)
+                    counts[c,t] += _match_components(score,cut,gt,n)
     if kind=="vessel":
         return float(np.mean(dice[:,0]/np.maximum(1,dice[:,1])))
     scores = []
@@ -227,6 +229,7 @@ def train_candidate(rows, kind, arch, policy, args, out):
     best = -1.
     history = []
     for epoch in range(args.specialist_epochs):
+        started = time.perf_counter()
         train.epoch = epoch
         model.train()
         for x,y in batches:
@@ -245,6 +248,8 @@ def train_candidate(rows, kind, arch, policy, args, out):
             scaler.update()
         score = validate(model,rows[rows.split=="select"],kind,args,patch,device)
         history.append(score)
+        print(f"{kind}/{arch}/{policy} epoch={epoch+1}/{args.specialist_epochs} "
+              f"validation={score:.5f} seconds={time.perf_counter()-started:.1f}",flush=True)
         if score>best:
             best = score
             torch.save(dict(state=model.state_dict(),kind=kind,arch=arch,patch=patch,canvas=args.canvas),out)

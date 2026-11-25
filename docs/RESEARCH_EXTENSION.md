@@ -125,7 +125,7 @@ against independently annotated natural images before interpreting them scientif
 Motion angle and spot location still come from the legacy seeded sampler.
 
 ```powershell
-python run_pipeline.py --manifest data/eyeq.csv --out runs/conditioned-320 --arch r50 --size 320 --batch 2 --accumulate 4 --workers 2 --device cuda --seeds 11 --robust --condition-profile runs/natural-estimates.json --corruption-size 384 --fit-mode balanced-real --test-mode natural --cache-dir data/prepared-cache
+python run_pipeline.py --manifest data/eyeq.csv --out runs/conditioned-320 --arch r50 --size 320 --batch 2 --accumulate 4 --workers 2 --device cuda --seeds 11 --robust --condition-profile runs/natural-estimates.json --condition-checkpoint runs/r50-pilot-320/damage.pt --corruption-size 384 --fit-mode balanced-real --test-mode natural --cache-dir data/prepared-cache
 ```
 
 This applies conditioning to damage training, robust grader training and fit/policy

@@ -46,13 +46,24 @@ def temperature(logits, targets, binary=False):
     return math.exp(res.x)
 
 
+def donor_identity(frame, args):
+    if not getattr(args, "condition_profile", None):
+        return {}
+    producer = getattr(args, "condition_checkpoint", None)
+    return dict(donor_frame=frame, manifest_hash=digest(args.manifest),
+                producer_hash=digest(producer) if producer else None)
+
+
 def data_for(frame, split, args):
     subset = frame[frame.split == split]
     mode = "natural"
     if args.task == "grade":
-        subset = subset[(subset.quality == 0) & (subset.grade >= 0)]
+        eligibility = getattr(args, "grade_eligibility", "good")
+        subset = subset[subset.grade >= 0]
+        if eligibility == "good":
+            subset = subset[subset.quality == 0]
         if args.robust and split == "train":
-            mode = "balanced"
+            mode = "balanced" if eligibility == "good" else "balanced-real"
     elif args.task == "damage":
         mode = "damage"
     else:
@@ -60,7 +71,7 @@ def data_for(frame, split, args):
     return Photos(subset, args.size, args.seed, mode, augment=(split=="train"), exclude=args.exclude, cache_dir=getattr(args,"cache_dir",None),
                   condition_profile=getattr(args,"condition_profile",None) if split=="train" else None,
                   corruption_size=getattr(args,"corruption_size",None),
-                  donor_patients=frame.loc[frame.split=="train","patient"])
+                  **(donor_identity(frame, args) if split=="train" else {}))
 
 
 def loss_for(task, output, batch, device, class_weights):
@@ -186,6 +197,7 @@ def train(args):
     checkpoint = dict(state=best_state, task=args.task, arch=args.arch, size=args.size,
                       seed=args.seed, temperatures=temps, runtime=environment(device),
                       profile=profile.finish(), precision=mode, history=history,
+                      source_training_images=len(train_data.frame), source_selection_images=len(val_data.frame),
                       parameter_count=sum(p.numel() for p in net.parameters()),
                       trainable_parameter_names=[n for n,p in net.named_parameters() if p.requires_grad],
                       trainable_parameters=sum(p.numel() for p in net.parameters() if p.requires_grad),

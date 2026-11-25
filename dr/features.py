@@ -10,7 +10,7 @@ import torch
 from .data import Photos, read_manifest
 from .images import FAMILIES
 from .networks import restore
-from .training import device_for, digest, loader
+from .training import device_for, digest, loader, donor_identity
 from .runtime import precision, autocast, environment, Profile, protect_all
 
 U = ["unc_max","unc_entropy","unc_mi","unc_tta"]
@@ -118,7 +118,7 @@ def extract(args):
     data = Photos(selected,args.size,args.seed,mode,exclude=args.exclude, cache_dir=getattr(args,"cache_dir",None),
                   condition_profile=getattr(args,"condition_profile",None),
                   corruption_size=getattr(args,"corruption_size",None),
-                  donor_patients=frame.loc[frame.split=="train","patient"])
+                  **donor_identity(frame, args))
     table,meta = collect(data,args)
     if args.split != "external" and meta["training_manifest"] != digest(args.manifest):
         raise ValueError("Development features require the original training manifest")

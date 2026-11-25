@@ -126,14 +126,13 @@ Set `--cache-dir` only when sufficient disk space is available.
   identical fusion patients and synthetic evaluation views across training seeds.
 * Inspect `specialist_selection.json`, `winners.json` and the checkpoint sidecars
   for chosen architectures, depth, scores, parameter counts, time and peak
-  memory. `policy_selection.csv` ranks systems on natural policy eyes at 90%
-  ranked coverage by missed referable rate, then accepted-case error, then
-  QWK. This is a development choice. Report the chosen system on untouched
-  test patients using the saved fixed thresholds and their achieved coverage.
-  Each arm's `reports/` contains grading, deferral, calibration, decisions and
-  natural/synthetic subgroup results. Bootstrap intervals are patient-level.
-  Between-grader confirmatory comparisons need paired analyses on identical
-  test eyes. Size, latency and performance can favor different candidates.
+  memory. Natural policy patients are split deterministically into threshold-fitting and
+  candidate-validation groups. The leaderboard uses fixed thresholds on validation patients,
+  with rank-matched diagnostics alongside achieved coverage. Inspect the frozen arm in
+  `selection.json`. Run `python -m dr.confirm --run runs/biomarkers-4090-s11` to produce
+  `confirmation/reports/` for that selected arm. Bootstrap intervals cluster by patient.
+  The runner can compare `--grade-eligibility good all-labeled` and generate a matched
+  negative control with `--shuffle-control`.
 
 ## Predict one eye
 

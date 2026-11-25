@@ -4,46 +4,101 @@ A local research implementation of the proposed pipeline in *Quality, Uncertaint
 
 The inputs are colour fundus photographs. A prediction returns the five disease probabilities, a separate probability of grade-based referable disease, the estimated error risk, and an accept/review/retake decision. The retake branch is exploratory. The proposal contains no experimental results, and this package includes source code only. Supply data and train the task-specific weights before using the prediction command.
 
-## Install on the RTX workstation
+## Linux quick start
 
-Use Python 3.11 or 3.12. Run commands from the directory containing this README. Create and activate a virtual environment.
-
-```bash
-python -m venv .venv
-```
-
-Linux activation is `source .venv/bin/activate`. PowerShell activation is `.\.venv\Scripts\Activate.ps1`. Install a matched CUDA build of **torch and torchvision** using the PyTorch selector for the workstation's OS, GPU and driver. Then install the remaining dependencies.
+Clone the research branch and run commands from its root. Python 3.11 or 3.12 with the venv module is required. These Bash commands install a matched CPU PyTorch/torchvision pair.
 
 ```bash
+git clone --branch research/degradation-reliability --single-branch https://github.com/himeshsoni704/retinopathy.git
+cd retinopathy
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cpu
 python -m pip install -r requirements.txt
-nvidia-smi
-python -c "import torch; print(torch.__version__, torch.cuda.is_available()); print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CPU')"
-```
-
-[PyTorch local installation](https://pytorch.org/get-started/locally/)
-
-The runner accepts `--device cuda` to require an NVIDIA GPU. Its defaults are 384 px images, a physical batch of 8, and two gradient accumulation steps. If GPU memory is tight, try `--batch 4 --accumulate 4`. The RTX performs the neural network computation. The CPU prepares images and fits the logistic regressions. Ensemble members are loaded sequentially, so their model weights do not all need to fit on the GPU at once.
-
-## Check the installation without any downloads
-
-After installing the libraries, this smoke test generates artificial pictures, trains randomly initialised ResNet models for one epoch, calibrates the grader, fits the checkers, evaluates policies and predicts one image. It uses CPU and a fresh output directory. Its metrics have no medical interpretation.
-
-```bash
+python -m pip check
 python -m unittest discover -s tests -v
-python smoke.py --out runs/smoke
 ```
 
-## Prepare EyeQ
-
-Obtain the original EyePACS photographs and both EyeQ label files. The EyeQ repository provides the labels. The original images are distributed separately. The adapter searches the supplied image tree recursively for the exact basenames in the EyeQ CSVs. Use a directory containing one copy of each image.
+For GPU training, install a matched CUDA wheel pair in the virtual environment **in place of the CPU wheel command above**. Check the driver with `nvidia-smi` and verify the Python runtime before running with `--device cuda`. [PyTorch installation options](https://pytorch.org/get-started/locally/)
 
 ```bash
-python -m dr prepare-eyeq --images data/EyePACS --labels data/EyeQ/data/Label_EyeQ_train.csv data/EyeQ/data/Label_EyeQ_test.csv --out data/eyeq.csv
+python -c "import torch, torchvision; print(torch.__version__, torchvision.__version__, torch.cuda.is_available())"
 ```
 
-[EyeQ labels and instructions](https://github.com/HzFu/EyeQ) · [EyePACS image source](https://www.kaggle.com/competitions/diabetic-retinopathy-detection/data)
+**Exercise both pipelines with generated data** after installation. These CPU runs include actual training, calibration, and prediction. Use fresh output paths each time.
 
-The adapter combines the rows and assigns **new** patient partitions for this experiment. It uses 20 stratified patient-group folds, allocated 12/1/1/2/2/2 to train, select, calibration, failure-fitting, policy-selection and test. Both eyes stay together. Exact image counts vary. Identifiers come from the EyePACS left/right filenames. The adapter checks label ranges, IDs, missing image paths and duplicate basenames. Audit duplicate image content, unreadable files and overlap across your actual releases before final research runs. Store a copy of the finished manifest with your experiment.
+```bash
+DEMO=$(mktemp -d)
+python smoke.py --out "$DEMO/base"
+python smoke_biomarkers.py --out "$DEMO/bio"
+ls "$DEMO/base/run/reports" "$DEMO/bio/run/confirmation/reports"
+```
+
+## Set up the dataset
+
+The project uses **image files plus CSV manifests** as its data store. Patient IDs and split assignments live in the CSV. The model loader reads the photos from disk. There is no database service or migration step.
+
+1. Obtain the EyePACS photographs from the Kaggle release under its access terms. Extract the JPEGs matching both EyeQ label lists into `data/EyePACS/`. Subdirectories are supported. Keep one copy of each basename in that tree. The full release and expanded photos can require substantial disk space. Check `df -h` before extraction. [EyePACS source](https://www.kaggle.com/competitions/diabetic-retinopathy-detection/data)
+2. Obtain the EyeQ labels and verify the image inventory. The audit checks missing images, duplicate names, unreadable photos and exact decoded duplicates. Its exit code stops manifest preparation on failure. [EyeQ labels](https://github.com/HzFu/EyeQ)
+
+```bash
+mkdir -p data runs
+git clone --depth 1 https://github.com/HzFu/EyeQ.git data/EyeQ
+LABELS=(data/EyeQ/data/Label_EyeQ_train.csv data/EyeQ/data/Label_EyeQ_test.csv)
+python -m dr.audit --labels "${LABELS[@]}" --images data/EyePACS --out runs/eyeq-audit.json &&
+  python -m dr prepare-eyeq --labels "${LABELS[@]}" --images data/EyePACS --seed 42 --out data/eyeq.csv
+```
+
+3. For an existing cohort, supply your own manifest to `--manifest`. Columns are `image,patient,path,grade,quality,split`. Each image ID and resolved path must be unique. Paths can be absolute or relative to the manifest. Grades are 0–4 and EyeQ quality is 0=Good, 1=Usable, 2=Reject. Use -1 for an unknown label. Keep both eyes and all visits of each patient in one split. Development uses `train,select,cal,fit,policy,test`; the biomarker runner can also consume an explicit `fusion` split. Do not use invented patients or fabricate missing quality/mask labels. Inspect the resolved counts before training.
+
+```bash
+MANIFEST=data/eyeq.csv   # or an existing patient-split CSV
+python - "$MANIFEST" <<'PY'
+import sys
+from dr.data import read_manifest
+t = read_manifest(sys.argv[1])
+print(t.groupby("split").agg(images=("image","size"), patients=("patient","nunique")))
+print(t.groupby(["split","quality","grade"]).size().to_string())
+PY
+```
+
+**Optional specialist annotations.** Biomarker training also needs a CSV of registered pixel masks on independent train/select patients. Columns include `image,patient,split,path` and the channels for each enabled specialist, e.g. `ma,haemorrhage` for red. A mask path specifies examined pixels, a dash confirms absence, and a blank marks unknown. Photographs and masks must share their original pixel geometry. Supply positive selection examples for each lesion channel and sufficient patients/grades for fusion, error fitting and policy validation. [Full schema and examples](docs/BIOMARKERS.md)
+
+## Run the models
+
+**Whole-image baseline.** This single-seed pilot uses all labeled originals for grading. `--grade-eligibility good` reproduces the original Good-only filter. In robust all-labeled mode the grader retains all eligible originals and adds simulated views of Good photos. Checkpoint JSON sidecars include source training and selection counts. The initial pretrained run can download torchvision weights.
+
+```bash
+DEVICE=cpu  # use cuda on a GPU-enabled host
+python run_pipeline.py --manifest "$MANIFEST" --out runs/global-pilot \
+  --arch r50 --seeds 11 --grade-eligibility all-labeled --size 320 --epochs 5 \
+  --batch 4 --accumulate 4 --workers 2 --fit-mode balanced-real --test-mode natural --device "$DEVICE"
+```
+
+**Biomarker development and held-out confirmation.** Set the annotation path to your real mask manifest. This example compares two eligibility policies with identical patient splits. `--shuffle-control` adds a development-only comparison with local evidence permuted within grade and quality strata. The CSV records how many rows received another patient's evidence. Small strata may have no movable eyes.
+
+```bash
+ANNOTATIONS=data/lesion_annotations.csv
+RUN=runs/biomarker-pilot
+python run_biomarkers.py --manifest "$MANIFEST" --annotations "$ANNOTATIONS" --out "$RUN" \
+  --archs r50 --specialists red --red-archs r18 --augmentation random conditioned \
+  --grade-eligibility good all-labeled --coverage 0.9 --shuffle-control \
+  --device "$DEVICE" --precision auto --test-mode natural
+cat "$RUN/selection.json"
+python -m dr.confirm --run "$RUN" --device "$DEVICE"
+ls "$RUN/confirmation/reports"
+```
+
+`policy_selection.csv` compares candidates on natural policy-validation patients. A separate group of natural policy patients sets the cutoffs. The leaderboard records the saved cutoff, achieved coverage, fixed-threshold risk, and rank-matched comparators. Selection minimizes coverage shortfall, missed referrals and accepted-case error, then prefers higher QWK. `selection.json` freezes the winner and file digests before confirmation reads test photos. Confirmation checks the digests and publishes one report directory. A completed confirmation requires a fresh run for a new experiment. Keep the run directory together when moving models.
+
+For single-image inference on the frozen arm, set `PHOTO` to a fundus image you have permission to use.
+
+```bash
+ARM=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["arm"])' "$RUN/selection.json")
+python -m dr.biomarker_predict --arm "$RUN/$ARM" --image "$PHOTO" --device "$DEVICE" --coverage 0.9
+```
+
+For a separately generated estimated donor profile, pass both `--condition-profile PROFILE.json` and `--condition-checkpoint PRODUCER.pt` to the relevant trainer or feature extractor. The loader checks the manifest hash, expected checkpoint hash, and each donor image–patient pair before replay. Manual profiles use explicit examined training donors. The integrated biomarker runner wires the matching producer automatically.
 
 ## Train and evaluate
 
@@ -76,7 +131,7 @@ ResNet-50 and ViT-B/16 use Torchvision ImageNet weights for initialisation. The 
 |---|---|---|
 | Quality | Training photographs with EyeQ Good, Usable or Reject labels | A ResNet-50 giving three probabilities |
 | Damage | EyeQ-Good training images and on-demand labelled corruptions, including mixtures | A ResNet-18 with eight presence and eight severity outputs |
-| Grading | EyeQ-Good training images and DR grades | One two-head grader per seed, selected by validation quadratic weighted kappa |
+| Grading | Good or all grade-labeled originals, according to the eligibility option | One two-head grader per seed, selected by validation quadratic weighted kappa |
 | Calibration | The calibration partition only | A fitted temperature per seed and head, stored in the grader checkpoint |
 | Feature extraction | Frozen checkpoints on fit, policy and test partitions | Per-image CSVs with predictions, four uncertainty scores, eight degradation features and three quality features |
 | Checker fitting | Error labels on fit patients | Separate exact-grade and binary-error models, with patient-grouped regularisation selection where feasible |

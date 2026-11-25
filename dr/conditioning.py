@@ -8,7 +8,7 @@ from pathlib import Path
 from .images import FAMILY_OF
 
 
-def load_profile(path, allowed_patients):
+def load_profile(path, allowed_patients, *, images=None, manifest_hash=None, producer_hash=None):
     profile = json.loads(Path(path).read_text())
     if profile.get('version') != 1 or not profile.get('donors'):
         raise ValueError('Expected version 1 and nonempty donors')
@@ -17,6 +17,15 @@ def load_profile(path, allowed_patients):
             raise ValueError('Conditioning donors must belong to training patients')
         if donor.get('provenance') not in ('natural_manual','natural_estimated'):
             raise ValueError('Explicit natural annotation/estimate provenance required')
+        if images is not None and (str(donor.get('image')), str(donor['patient'])) not in images:
+            raise ValueError("Donor image and patient must match a training manifest row")
+        if donor['provenance'] == 'natural_estimated':
+            if not manifest_hash or profile.get('manifest_sha256') != manifest_hash:
+                raise ValueError("Estimated donor profile manifest SHA-256 mismatch")
+            if not producer_hash or profile.get('checkpoint_sha256') != producer_hash:
+                raise ValueError("Supply the matching damage checkpoint with --condition-checkpoint")
+            if images is None:
+                raise ValueError("Estimated donors require training image identities")
         spec = donor.get('spec', [])
         if not 1 <= len(spec) <= 3:
             raise ValueError('Each donor needs one to three operations')
@@ -31,12 +40,17 @@ def load_profile(path, allowed_patients):
     return profile
 
 
-def sample_condition(profile, rng, exclude=None):
+def eligible_recipes(profile, exclude=None):
     specs = [[(i['operator'],i['level']) for i in d['spec']] for d in profile['donors']]
     specs = [s for s in specs if all(FAMILY_OF[o] != exclude for o,_ in s)]
     if not specs:
         raise ValueError('No eligible donors after family exclusion')
-    return specs[int(rng.integers(len(specs)))]
+    return specs
+
+
+def sample_condition(profile, rng, exclude=None):
+    recipes = eligible_recipes(profile, exclude)
+    return recipes[int(rng.integers(len(recipes)))]
 
 
 def main():

@@ -23,6 +23,8 @@ def main():
     p.add_argument("--cache-dir")
     p.add_argument("--robust",action="store_true")
     p.add_argument("--exclude")
+    p.add_argument("--grade-eligibility", choices=["good","all-labeled"], default="good")
+    p.add_argument("--condition-checkpoint")
     p.add_argument("--condition-profile")
     p.add_argument("--corruption-size",type=int)
     p.add_argument("--fit-mode",choices=["balanced","balanced-real"],default="balanced")
@@ -46,6 +48,8 @@ def main():
     if args.cache_dir:
         runtime += ["--cache-dir",args.cache_dir]
     train = ["train", "--precision",args.precision,"--manifest",args.manifest,*runtime,"--accumulate",args.accumulate,"--epochs",args.epochs]
+    if args.condition_checkpoint:
+        train += ["--condition-checkpoint",args.condition_checkpoint]
     if args.corruption_size:
         train += ["--corruption-size",args.corruption_size]
     if args.exclude:
@@ -62,7 +66,7 @@ def main():
             extra += ["--robust"]
             if args.condition_profile:
                 extra += ["--condition-profile",args.condition_profile]
-        run(*train,"--task","grade","--arch",args.arch,"--seed",seed,"--out",path,*extra)
+        run(*train,"--task","grade","--arch",args.arch,"--grade-eligibility",args.grade_eligibility,"--seed",seed,"--out",path,*extra)
         graders.append(path)
     for split in ("fit","policy","test"):
         mode = args.test_mode if split=="test" else args.fit_mode
@@ -74,6 +78,8 @@ def main():
                 extra += ["--exclude",args.exclude]
             if args.condition_profile:
                 extra += ["--condition-profile",args.condition_profile]
+                if args.condition_checkpoint:
+                    extra += ["--condition-checkpoint", args.condition_checkpoint]
         run("features",*extra,"--split",split,"--mode",mode,"--manifest",args.manifest,*runtime,
             "--graders",*graders,"--quality",out/"quality.pt","--damage",out/"damage.pt",
             "--out",out/f"{split}.csv")

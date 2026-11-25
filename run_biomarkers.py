@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from dr.biomarker_fusion import experiment, local_table, make_views
+from dr.confirm import freeze_selection
 from dr.data import read_manifest
 from dr.runtime import environment
 from dr.specialists import CANDIDATES, annotation_rows, train_candidate
@@ -51,6 +52,9 @@ def main():
         p.add_argument("--"+kind+"-archs",nargs="+",choices=options,default=list(options))
     p.add_argument("--specialist-tunes",nargs="+",choices=["head","late","full"],default=["full"])
     p.add_argument("--global-tunes",nargs="+",choices=["default","head","late","full"],default=["default"])
+    p.add_argument("--shuffle-control", action="store_true", help="Evaluate a grade/quality-matched local evidence control on policy validation")
+    p.add_argument("--coverage", type=float, choices=[.8,.9], default=.9)
+    p.add_argument("--grade-eligibility", nargs="+", choices=["good","all-labeled"], default=["good"])
     p.add_argument("--augmentation",nargs="+",choices=["clean","random","conditioned"],default=["random","conditioned"])
     p.add_argument("--exposure-operator",choices=["dark","bright"],default="dark")
     p.add_argument("--noise-operator",choices=["noise","jpeg"],default="noise")
@@ -131,29 +135,38 @@ def main():
                "--exposure-operator",a.exposure_operator,"--noise-operator",a.noise_operator,
                "--presence-threshold",a.presence_threshold)
     local = {}
-    for split in ("fusion","cal","fit","policy","test"):
+    for split in ("fusion","cal","fit","policy"):
         local[split] = local_table(make_views(frame,split,a),[v["checkpoint"] for v in winners.values()],a)
         local[split].to_csv(out/f"{split}.local.csv",index=False)
     ranking = []
     for arch in a.archs:
         for policy in a.global_tunes:
             for augmentation in a.augmentation:
-                path = out/f"{arch}-{policy}-{augmentation}"
-                path.mkdir()
-                checkpoint = path/"grader.pt"
-                extra = ["--robust","--corruption-size",a.canvas] if augmentation!="clean" else []
-                if augmentation=="conditioned":
-                    extra.extend(["--condition-profile",profile])
-                if arch=="retfound" and a.retinal_weights:
-                    extra.extend(["--retinal-weights",a.retinal_weights])
-                module("dr","train",*training,"--task","grade","--arch",arch,"--tune",policy,"--last",a.last,
-                       "--out",checkpoint,*extra)
-                a.graders = [str(checkpoint)]
-                ranking.extend(experiment(frame,local,a,path,{k:v["sha256"] for k,v in winners.items()}))
-                board = pd.DataFrame(ranking).sort_values(
-                    ["missed_referable_rate","selective_risk","qwk","experiment","arm"],
-                    ascending=[True,True,False,True,True])
-                board.to_csv(out/"policy_selection.csv",index=False)
+                for eligibility in a.grade_eligibility:
+                    name = f"{arch}-{policy}-{augmentation}"
+                    if eligibility != "good":
+                        name += "-"+eligibility
+                    path = out/name
+                    path.mkdir()
+                    checkpoint = path/"grader.pt"
+                    extra = ["--robust","--corruption-size",a.canvas] if augmentation!="clean" else []
+                    if augmentation=="conditioned":
+                        extra.extend(["--condition-profile",profile,"--condition-checkpoint",a.damage])
+                    if arch=="retfound" and a.retinal_weights:
+                        extra.extend(["--retinal-weights",a.retinal_weights])
+                    module("dr","train",*training,"--task","grade","--grade-eligibility",eligibility,"--arch",arch,"--tune",policy,"--last",a.last,
+                           "--out",checkpoint,*extra)
+                    a.graders = [str(checkpoint)]
+                    ranking.extend(experiment(frame,local,a,path,{k:v["sha256"] for k,v in winners.items()}))
+    board = pd.DataFrame(ranking).sort_values(
+        ["coverage_shortfall","missed_referable_rate","selective_risk","qwk","experiment","arm"],
+        ascending=[True,True,True,False,True,True])
+    board.to_csv(out/"policy_selection.csv", index=False)
+    eligible = board.dropna(subset=["missed_referable_rate","selective_risk","qwk"])
+    if eligible.empty:
+        raise ValueError("No evaluable policy candidate. Check labeled grades and referable cases in policy validation.")
+    winner = eligible.iloc[0]
+    freeze_selection(out, out/winner.experiment/winner.arm, a.coverage)
 
 
 if __name__=="__main__":

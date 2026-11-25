@@ -9,7 +9,7 @@ from sklearn.model_selection import StratifiedGroupKFold
 from torch.utils.data import Dataset
 from torchvision.transforms import functional as TF
 from .runtime import protect
-from .conditioning import load_profile, sample_condition
+from .conditioning import load_profile, eligible_recipes
 from PIL import Image
 from .images import FAMILIES, FAMILY_OF, degrade, prepare, sample_spec, seed_for
 
@@ -69,13 +69,23 @@ def make_eyeq(csvs, root, output, seed, overwrite=False):
 
 
 class Photos(Dataset):
-    def __init__(self, frame, size, seed, mode="natural", augment=False, exclude=None, cache_dir=None, condition_profile=None, corruption_size=None, donor_patients=None):
+    def __init__(self, frame, size, seed, mode="natural", augment=False, exclude=None, cache_dir=None, condition_profile=None, corruption_size=None, donor_patients=None, donor_frame=None, manifest_hash=None, producer_hash=None):
         # natural: original rows. balanced: one clean and one synthetic copy per Good source.
         # suite: original rows plus all 50 variants of Good sources. mixture: one mixed copy per Good source.
+        self.recipes = None
+        if condition_profile:
+            source = frame if donor_frame is None else donor_frame
+            training = source[source.split == "train"]
+            images = set(zip(training.image.astype(str), training.patient.astype(str)))
+            patients = set(training.patient.astype(str))
+            if donor_patients is not None:
+                patients.intersection_update(map(str, donor_patients))
+            profile = load_profile(condition_profile, patients, images=images,
+                                   manifest_hash=manifest_hash, producer_hash=producer_hash)
+            self.recipes = eligible_recipes(profile, exclude)
         if mode in ("balanced","damage","mixture"):
             frame = frame[frame.quality == 0]
         self.cache_dir, self.corruption_size = cache_dir, corruption_size
-        self.condition = load_profile(condition_profile, set(map(str,donor_patients if donor_patients is not None else frame.loc[frame.split=="train","patient"]))) if condition_profile else None
         self.frame = frame.reset_index(drop=True)
         self.size, self.seed, self.mode = size, seed, mode
         self.augment, self.exclude, self.epoch = augment, exclude, 0
@@ -107,8 +117,8 @@ class Photos(Dataset):
             spec = [(op,level)]
         else:
             spec = []
-        if self.condition and spec and (self.mode=="damage" or op in ("balanced","mixture")):
-            spec = sample_condition(self.condition,rng,self.exclude)
+        if self.recipes and spec and (self.mode=="damage" or op in ("balanced","mixture")):
+            spec = self.recipes[int(rng.integers(len(self.recipes)))]
         image = prepare(row.path, self.corruption_size if spec and self.corruption_size else self.size, self.cache_dir)
         present = torch.zeros(8)
         severity = torch.zeros(8)

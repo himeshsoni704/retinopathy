@@ -87,10 +87,18 @@ class ExtensionTests(unittest.TestCase):
     def test_conditioned_photos_can_use_natural_donor_outside_good_subset(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp); image=root/'1_left.png'; Image.new('RGB',(40,40),(100,60,30)).save(image)
-            profile=root/'p.json'; profile.write_text(json.dumps({'version':1,'donors':[dict(patient='2',split='train',
+            profile=root/'p.json'; profile.write_text(json.dumps({'version':1,'manifest_sha256':'manifest',
+                'checkpoint_sha256':'damage','donors':[dict(patient='2',image='donor',split='train',
                 provenance='natural_estimated',spec=[dict(operator='dark',level=3)])]}))
             frame=pd.DataFrame([dict(image=image.name,path=str(image),patient='1',grade=2,quality=0,split='train')])
-            data=Photos(frame,32,42,'balanced',condition_profile=profile,donor_patients=['1','2'],corruption_size=64)
+            donors=pd.DataFrame([dict(image='donor',patient='2',split='train')])
+            options=dict(condition_profile=profile,donor_frame=donors,manifest_hash='manifest',
+                         producer_hash='damage',corruption_size=64)
+            data=Photos(frame,32,42,'balanced',**options)
+            for key,value in [('manifest_hash','stale'),('producer_hash','stale'),
+                              ('donor_frame',donors.assign(image='other'))]:
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    Photos(frame,32,42,'balanced',**{**options,key:value})
             self.assertEqual(data[1]['variant'],'dark-3'); self.assertEqual(data[1]['x'].shape,(3,32,32))
 
     def test_accumulation_tail_matches_mean_microbatch_objective(self):

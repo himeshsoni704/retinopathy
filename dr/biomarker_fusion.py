@@ -17,7 +17,7 @@ from sklearn.preprocessing import StandardScaler
 from .data import Photos
 from .features import collect, entropy, PROBS
 from .policy import fit, scores
-from .evaluation import evaluate, classifier_summary, metrics
+from .evaluation import classifier_summary, metrics
 from .specialists import CHANNELS, Specialist, heatmaps, tensor
 from .training import device_for, digest, temperature
 from .runtime import Profile
@@ -87,7 +87,9 @@ def local_table(photos, checkpoints, args, map_dir=None):
 
 
 def make_views(frame, split, args):
-    mode = args.test_mode if split=="test" else "balanced-real"
+    mode = "natural" if split in ("policy", "cal") else "balanced-real"
+    if split == "test":
+        mode = args.test_mode
     return Photos(frame[frame.split==split],args.canvas,args.view_seed,mode,cache_dir=args.cache_dir)
 
 
@@ -137,6 +139,48 @@ def ablations(kinds):
             yield "+".join(subset),subset
 
 
+def split_policy(table, seed):
+    """Separate natural policy eyes used for threshold fitting and candidate selection."""
+    originals = table.loc[table.variant == "original"].sort_values("image")
+    patients = np.sort(originals.patient.unique())
+    if len(patients) < 2:
+        raise ValueError("Policy selection requires at least two independent patients")
+    shuffled = np.random.default_rng(seed).permutation(patients)
+    is_calibration = originals.patient.isin(shuffled[:len(patients)//2])
+    return originals.loc[is_calibration], originals.loc[~is_calibration]
+
+
+def policy_summary(table, part, coverage):
+    model = part.get("routing_model", "P6")
+    risk = scores(table, part)[model]
+    cutoff = part["thresholds"][model][coverage]
+    fixed = metrics(table, risk <= cutoff, "grade")
+    ranked = np.zeros(len(table), dtype=bool)
+    count = int(np.floor(coverage * len(table) + .5))
+    ranked[np.argsort(risk, kind="stable")[:count]] = True
+    matched = metrics(table, ranked, "grade")
+    return dict(cutoff=cutoff, coverage_target=coverage,
+                coverage_shortfall=max(0., coverage-fixed["coverage_all"]),
+                **fixed, **{"rank_"+key:value for key,value in matched.items()})
+
+
+def permute_local_evidence(table, columns, seed):
+    """Permute complete evidence vectors within grade/quality strata on validation eyes."""
+    shuffled = table.copy()
+    rng = np.random.default_rng(seed)
+    moved = 0
+    for _, group in table.groupby(["grade", "quality"], sort=True):
+        patients = rng.permutation(group.patient.unique())
+        blocks = [group.index[group.patient == patient].to_numpy() for patient in patients]
+        rows = np.concatenate(blocks)
+        # Rotating the grouped rows by the largest block separates patients wherever possible.
+        sources = np.roll(rows, max(map(len, blocks)))
+        different = table.loc[rows, "patient"].to_numpy() != table.loc[sources, "patient"].to_numpy()
+        shuffled.loc[rows, columns] = table.loc[sources, columns].to_numpy()
+        moved += int(different.sum())
+    return shuffled, moved
+
+
 def experiment(frame, local, args, path, identities):
     from argparse import Namespace
     tables,zs = {},{}
@@ -164,23 +208,26 @@ def experiment(frame, local, args, path, identities):
             fusion = fit_fusion(tables["fusion"],zs["fusion"],tables["cal"],zs["cal"],cols,args.seed)
             joblib.dump(fusion,arm/"fusion.joblib")
             arm_meta.update(fusion=digest(arm/"fusion.joblib"), specialists={k:identities[k] for k in kinds})
-        for split in ("fit","policy","test"):
+        for split in ("fit","policy"):
             table = tables[split]
             result = (apply_fusion(table,zs[split],fusion) if fusion is not None else
                       table.drop(columns=[c for c in table if c.startswith("bio_")]))
+            if split == "policy":
+                result, validation = split_policy(result, args.split_seed)
             result.to_csv(arm/f"{split}.csv",index=False)
             (arm/f"{split}.meta.json").write_text(json.dumps(arm_meta))
         fit(Namespace(fit=arm/"fit.csv",policy=arm/"policy.csv",out=arm/"checker.joblib",
                       seed=args.seed,mlp=False,min_retakes=20,max_referable_share=.05))
-        # Choose candidate systems only on natural policy eyes and at matched review workload.
-        policy = pd.read_csv(arm/"policy.csv",dtype={"image":str,"patient":str})
-        policy = policy[policy.variant=="original"].sort_values("image").reset_index(drop=True)
         part = joblib.load(arm/"checker.joblib")["targets"]["grade"]
-        risk = scores(policy,part)[part.get("routing_model","P6")]
-        accepted = np.zeros(len(risk),bool)
-        accepted[np.argsort(risk,kind="stable")[:int(np.floor(.9*len(risk)+.5))]] = True
-        ranking.append(dict(experiment=path.name,arm=name,**classifier_summary(policy),
-                            **metrics(policy,accepted,"grade")))
-        evaluate(Namespace(features=arm/"test.csv",checker=arm/"checker.joblib",out=arm/"reports",
-                           bootstrap=args.bootstrap))
+        ranking.append(dict(experiment=path.name, arm=name,
+                            **classifier_summary(validation),
+                            **policy_summary(validation, part, args.coverage)))
+        if cols and args.shuffle_control:
+            source = tables["policy"].loc[validation.index]
+            permuted, moved = permute_local_evidence(source, cols, args.split_seed)
+            shuffled = apply_fusion(permuted, zs["policy"][validation.index], fusion)
+            diagnostic = dict(cross_patient_rows=moved, rows=len(shuffled),
+                              **classifier_summary(shuffled),
+                              **policy_summary(shuffled, part, args.coverage))
+            pd.DataFrame([diagnostic]).to_csv(arm/"shuffled_policy_control.csv", index=False)
     return ranking

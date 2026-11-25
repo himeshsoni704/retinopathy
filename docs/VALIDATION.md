@@ -22,3 +22,7 @@ Not run: CUDA numerical/memory/speed tests, Windows worker tests, real EyePACS/E
 real-data pilot, pretrained I-JEPA/DINOv2 checkpoint parity, lesion-level validation,
 architecture/resolution comparisons or confirmatory ablations. No clinical metrics or
 speedup claims are inferred from smoke tests. No pretrained weights were downloaded.
+
+## Frozen selection workflow · 25 November 2026
+
+On Linux with Python 3.12.3 and the existing torch 2.15.0 / torchvision 0.29.2 environment, 28 unit tests passed and the CUDA-only test skipped. Both CPU smoke scripts passed. The biomarker fixture ran 18 candidate arms across two grade eligibility policies, checked shuffled local evidence, withheld test photos throughout development, restored them for frozen-winner confirmation, and exercised single-eye prediction. The dataset audit and manifest preparation commands also passed on the generated image fixture. These checks cover software behavior on CPU. Clinical performance and GPU execution require independent verification.

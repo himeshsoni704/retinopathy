@@ -76,7 +76,48 @@ class Volumes(io.RawIOBase):
         super().close()
 
 
-def stage_eyes(root, images, labels):
+def direct_competition(raw):
+    """Keep the original ZIP and materialise only image archive volumes on Drive."""
+    import subprocess
+    from getpass import getpass
+    from urllib.parse import urlsplit
+
+    raw.mkdir(parents=True,exist_ok=True)
+    bundle = raw.parent/"diabetic-retinopathy-detection.zip"
+    if not bundle.exists():
+        url = getpass("Paste the complete signed EyePACS download URL (hidden): ").strip()
+        address = urlsplit(url)
+        if address.scheme!="https" or address.hostname!="storage.googleapis.com" or not address.path.startswith("/kaggle-competitions-data/"):
+            raise ValueError("Expected the Google Storage HTTPS address from Kaggle Download All")
+        partial = bundle.with_suffix(".zip.part")
+        # Never echo the bearer URL in notebook output or exception text.
+        result = subprocess.run(["curl","--fail","--silent","--show-error","--retry","3","--continue-at","-",
+                                 "--output",str(partial),url])
+        if result.returncode:
+            raise RuntimeError(f"Transfer failed (curl {result.returncode}); partial bytes retained. For HTTP 403 obtain a fresh link.")
+        with ZipFile(partial):
+            pass
+        partial.replace(bundle)
+    seen = set()
+    with ZipFile(bundle) as archive:
+        for member in archive.infolist():
+            name = Path(member.filename).name
+            if not re.fullmatch(r"(train|test)\.zip(?:\.\d+)?|[\w.-]+_(left|right)\.jpe?g",name,re.I):
+                continue
+            if name in seen:
+                raise ValueError(f"Ambiguous competition bundle member: {name}")
+            seen.add(name)
+            target = raw/name
+            if target.is_file() and target.stat().st_size==member.file_size:
+                continue
+            with archive.open(member) as src:
+                copy_to(src,target)
+    if not seen:
+        raise ValueError("No train/test image ZIP volumes or eye photos in supplied bundle")
+    return raw
+
+
+def stage_eyes(root, images, labels, direct=False):
     wanted = set()
     for path in labels:
         with path.open(encoding="utf-8-sig", newline="") as f:
@@ -91,10 +132,13 @@ def stage_eyes(root, images, labels):
     missing = wanted-existing
     if not missing:
         return
-    import kagglehub
     raw = root/"downloads"/"eyepacs"
     raw.parent.mkdir(parents=True,exist_ok=True)
-    folder = Path(kagglehub.competition_download("diabetic-retinopathy-detection",output_dir=str(raw)))
+    if direct:
+        folder = direct_competition(raw)
+    else:
+        import kagglehub
+        folder = Path(kagglehub.competition_download("diabetic-retinopathy-detection",output_dir=str(raw)))
     print("Path to competition files:", folder, flush=True)
     inputs = list(folder.rglob("*")) if folder.is_dir() else [folder]
     seen = set()
@@ -187,7 +231,7 @@ def idrid(root, annotations):
     copy_to(io.BytesIO(buffer.getvalue().encode()),annotations)
 
 
-def stage_inputs(root, images, labels, annotations, weights=None):
+def stage_inputs(root, images, labels, annotations, weights=None, direct=False):
     for dest in labels:
         if not dest.is_file():
             download("https://raw.githubusercontent.com/HzFu/EyeQ/master/data/"+dest.name,dest)
@@ -196,5 +240,5 @@ def stage_inputs(root, images, labels, annotations, weights=None):
         from huggingface_hub import hf_hub_download
         hf_hub_download(repo_id="YukunZhou/RETFound_mae_natureCFP",filename=weights.name,
                         token=userdata.get("HF_TOKEN"),local_dir=str(weights.parent))
-    stage_eyes(root, images, labels)
+    stage_eyes(root, images, labels, direct)
     idrid(root, annotations)

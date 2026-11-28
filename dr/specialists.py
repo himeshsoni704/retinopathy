@@ -1,4 +1,5 @@
 """Mask-supervised, independently trainable retinal specialists."""
+import os
 import time
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from torchvision import models
 from torchvision.transforms import functional as TF
 
 from .data import MEAN, STD
+from .epoch_resume import load_epoch, save_epoch
 from .images import field_box, seed_for
 from .networks import freeze_stats, tune
 from .runtime import Profile, autocast, environment, precision
@@ -226,9 +228,14 @@ def train_candidate(rows, kind, arch, policy, args, out):
     mode = precision(device,args.precision)
     scaler = torch.amp.GradScaler("cuda",enabled=mode=="fp16")
     profile = Profile(device)
-    best = -1.
-    history = []
-    for epoch in range(args.specialist_epochs):
+    recovered = load_epoch(model,opt,scaler,device)
+    best, history = recovered.get("best",-1.), recovered.get("history",[])
+    best_state = recovered.pop("best_state",None)
+    def write_best(state):
+        torch.save(dict(state=state,kind=kind,arch=arch,patch=patch,canvas=args.canvas),out)
+    if best_state is not None:
+        write_best(best_state)
+    for epoch in range(len(history),args.specialist_epochs):
         started = time.perf_counter()
         train.epoch = epoch
         model.train()
@@ -252,7 +259,10 @@ def train_candidate(rows, kind, arch, policy, args, out):
               f"validation={score:.5f} seconds={time.perf_counter()-started:.1f}",flush=True)
         if score>best:
             best = score
-            torch.save(dict(state=model.state_dict(),kind=kind,arch=arch,patch=patch,canvas=args.canvas),out)
+            write_best(model.state_dict())
+            if os.environ.get("DR_STAGE_EPOCH_FILE"):
+                best_state = {k:v.detach().cpu().clone() for k,v in model.state_dict().items()}
+        save_epoch(model,opt,scaler,device,dict(history=history,best=best,best_state=best_state))
     return dict(kind=kind,arch=arch,tune=policy,last=args.last,score=best,history=history,
                 trainable=sum(p.numel() for p in model.parameters() if p.requires_grad),
                 parameters=sum(p.numel() for p in model.parameters()),

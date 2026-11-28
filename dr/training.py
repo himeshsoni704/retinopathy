@@ -13,6 +13,7 @@ from torch.nn import functional as F
 from torch.utils.data import DataLoader
 
 from .data import Photos, read_manifest
+from .epoch_resume import load_epoch, save_epoch
 from .networks import build, tune_grader
 from .runtime import precision, autocast, environment, Profile, protect_all
 
@@ -148,9 +149,13 @@ def train(args):
     val_batches = loader(val_data,args)
     out = Path(args.out)
     out.parent.mkdir(parents=True,exist_ok=True)
-    best, stale = -float("inf"), 0
-    best_state = None
-    for epoch in range(args.epochs):
+    recovered = load_epoch(net,opt,scaler,device,scheduler)
+    history = recovered.get("history", [])
+    best, stale = recovered.get("best",-float("inf")), recovered.get("stale",0)
+    best_state = recovered.pop("best_state",None)
+    for epoch in range(len(history),args.epochs):
+        if stale >= 8:
+            break
         epoch_start = time.perf_counter()
         train_data.epoch = epoch
         net.train()
@@ -178,8 +183,8 @@ def train(args):
             best_state = {k:v.detach().cpu().clone() for k,v in net.state_dict().items()}
         else:
             stale += 1
-            if stale >= 8:
-                break
+        save_epoch(net,opt,scaler,device,dict(history=history,best=best,stale=stale,
+                                             best_state=best_state),scheduler)
     if best_state is None:
         raise ValueError("Training did not produce a finite validation score")
     net.load_state_dict(best_state)

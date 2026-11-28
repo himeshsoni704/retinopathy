@@ -93,7 +93,10 @@ def extract_reta(root):
     if len(entries)!=1:
         raise ValueError("Expected images.rar in Figshare RETA release 16960855")
     entry = entries[0]
-    archive = fetch(entry["downloadUrl"],root/"downloads/RETA-images.rar",entry.get("computed_md5"))
+    url = entry.get("download_url")
+    if not url:
+        raise ValueError("Figshare RETA images.rar metadata is missing download_url")
+    archive = fetch(url,root/"downloads/RETA-images.rar",entry.get("computed_md5"))
     out = root/"RETA"
     marker = out/".extracted"
     if not marker.exists():

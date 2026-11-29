@@ -168,19 +168,40 @@ def train_probes(dev):
     return probes
 
 
-def paired_probe_report(pairs, probes):
-    records = []
+def predict_probes(pairs, probes):
+    predictions = []
     if not pairs.empty:
         for (lesion, name), (model, cols) in probes.items():
-            subset = pairs.loc[pairs.lesion == lesion].copy()
+            subset = pairs.loc[pairs.lesion == lesion, ["image", "patient", "retained"]].copy()
             if subset.empty:
                 continue
-            probability = model.predict_proba(subset[cols])[:, 1]
-            records.append(dict(lesion=lesion, method=name, photos=subset.image.nunique(),
-                                patients=subset.patient.nunique(), views=len(subset),
-                                brier=float(np.mean((probability-subset.retained)**2)),
-                                auroc=roc_auc_score(subset.retained, probability)
-                                if subset.retained.nunique() == 2 else np.nan))
+            subset["probability"] = model.predict_proba(pairs.loc[subset.index, cols])[:, 1]
+            predictions.append(subset.assign(lesion=lesion, method=name))
+    if not predictions:
+        return pd.DataFrame(columns=["image", "patient", "retained", "probability", "lesion", "method"])
+    return pd.concat(predictions, ignore_index=True)
+
+
+def crossfit_probes(pairs):
+    """Score each specialist-selection patient using a probe fit on the other patients."""
+    predictions = []
+    if not pairs.empty:
+        for patient, held in pairs.groupby("patient", sort=False):
+            probes = train_probes(pairs.loc[pairs.patient != patient])
+            predictions.append(predict_probes(held, probes))
+    nonempty = [table for table in predictions if not table.empty]
+    return pd.concat(nonempty, ignore_index=True) if nonempty else predict_probes(pairs, {})
+
+
+def paired_probe_report(predictions):
+    records = []
+    for (lesion, name), subset in predictions.groupby(["lesion", "method"]):
+        probability = subset.probability
+        records.append(dict(lesion=lesion, method=name, photos=subset.image.nunique(),
+                            patients=subset.patient.nunique(), views=len(subset),
+                            brier=float(np.mean((probability-subset.retained)**2)),
+                            auroc=roc_auc_score(subset.retained, probability)
+                            if subset.retained.nunique() == 2 else np.nan))
     return pd.DataFrame(records, columns=["lesion", "method", "photos", "patients", "views", "brier", "auroc"])
 
 
@@ -233,20 +254,27 @@ def run(args):
     opts.damage, opts.quality = root/"damage.pt", root/"quality.pt"
     development = read_manifest(root/"development.csv")
     annotations = annotation_rows(args.annotations, "red", development)
-    used = pd.concat([development, annotations], ignore_index=True)
-    external_masks = load_annotated(args.fresh_lesions)
-    external = read_manifest(args.fresh_natural)
-    check_independence(external_masks, used, "External lesion cohort")
-    check_independence(external, used, "External natural cohort")
-    if set(external.split) != {"external"} or not external.quality.isin([1, 2]).all() or (external.grade < 0).any():
-        raise ValueError("Fresh natural CSV must contain labelled originals, quality 1/2, split external")
+    dev = annotations.loc[annotations.split == "select"]
+    if args.exploratory_existing:
+        external_masks = dev
+        external = development.loc[(development.split == "test") &
+                                   development.quality.isin([1, 2]) & (development.grade >= 0)]
+        scope = "Exploratory: reused specialist-selection images and previously inspected natural test photos"
+    else:
+        used = pd.concat([development, annotations], ignore_index=True)
+        external_masks = load_annotated(args.fresh_lesions)
+        external = read_manifest(args.fresh_natural)
+        check_independence(external_masks, used, "External lesion cohort")
+        check_independence(external, used, "External natural cohort")
+        if (set(external.split) != {"external"} or not external.quality.isin([1, 2]).all()
+                or (external.grade < 0).any()):
+            raise ValueError("Fresh natural CSV must contain labelled originals, quality 1/2, split external")
+        seen = {digest(p) for p in set(used.path)}
+        if any(digest(p) in seen for p in {*external_masks.path, *external.path}):
+            raise ValueError("External image bytes duplicate previously used images")
+        scope = "External evaluation, disjoint by manifest identifiers, paths and exact image bytes"
     if not (external.grade >= 2).any() or not (external.grade < 2).any():
-        raise ValueError("Fresh natural evaluation needs both referable and nonreferable photos")
-    paths = set(used.path) | set(external_masks.path) | set(external.path)
-    hashes = {p: digest(p) for p in sorted(paths)}
-    seen = {hashes[p] for p in used.path}
-    if seen & {hashes[p] for p in {*external_masks.path, *external.path}}:
-        raise ValueError("External image bytes duplicate previously used images")
+        raise ValueError("Natural evaluation needs both referable and nonreferable photos")
 
     winner = json.loads((root/"winners.json").read_text())["red"]
     red = root/Path(winner["checkpoint"]).name
@@ -285,7 +313,6 @@ def run(args):
         probabilities[0] = maps(candidate, replacement, photo)[0]
         return probabilities
 
-    dev = annotations.loc[annotations.split == "select"]
     grid = dict.fromkeys(LESIONS, [*np.linspace(.05, .95, 19), 1.01])
     predictors = {"original": old, "ma_replacement": new}
     thresholds = {}
@@ -293,7 +320,11 @@ def run(args):
         counts = clean_counts(dev, predict, grid, canvas)
         thresholds[name] = {k: lesion_threshold(g.groupby("cut", as_index=False)[["hits", "fp"]].sum(), len(dev))
                             for k, g in counts.groupby("lesion")}
-    dev_pairs = paired(dev, new, thresholds["ma_replacement"], canvas, opts.seed, args.pair_cap)
+    # In the exploratory mode use a prespecified cutoff for all paired views.
+    # No fitted tile probe or selection-derived detection threshold sees its scored patient.
+    pair_thresholds = (dict.fromkeys(LESIONS, .5) if args.exploratory_existing
+                       else thresholds["ma_replacement"])
+    dev_pairs = paired(dev, new, pair_thresholds, canvas, opts.seed, args.pair_cap)
     probes = train_probes(dev_pairs)
     if ("haemorrhage", "learned_detectability") not in probes:
         raise ValueError("Development pairs need retained and lost haemorrhages from at least two patients")
@@ -326,8 +357,12 @@ def run(args):
         primary="matched 90% coverage: regional_visibility minus local_evidence selective_risk",
         companion="missed referable rate; fixed calibration cutoffs also reported",
         canvas=canvas, seed=opts.seed, pair_cap=args.pair_cap, bootstrap=args.bootstrap,
-        specialist_thresholds=thresholds, cohorts={k: digest(getattr(args, k)) for k in
-            ("annotations", "fresh_lesions", "fresh_natural", "ma_checkpoint")},
+        specialist_thresholds=thresholds, paired_thresholds=pair_thresholds, scope=scope,
+        probe_evaluation=("leave-one-patient-out on specialist selection" if args.exploratory_existing
+                          else "external"),
+        cohorts={k: digest(getattr(args, k)) for k in
+                 ("annotations", "fresh_lesions", "fresh_natural", "ma_checkpoint")
+                 if getattr(args, k) is not None},
         artifacts={str(p): digest(p) for p in (red, *opts.graders, opts.damage, opts.quality)},
         model_bundle_sha256=digest(out/"frozen_models.joblib")), indent=2))
 
@@ -341,7 +376,8 @@ def run(args):
     clean_totals["fp_per_image"] = clean_totals.false_positives / clean_totals.images
     clean_totals.to_csv(out/"clean_summary.csv", index=False)
     clean_deltas(clean, args.bootstrap, opts.seed).to_csv(out/"clean_paired_delta.csv", index=False)
-    test_pairs = paired(external_masks, new, thresholds["ma_replacement"], canvas, opts.seed, args.pair_cap)
+    test_pairs = (dev_pairs if args.exploratory_existing else
+                  paired(external_masks, new, pair_thresholds, canvas, opts.seed, args.pair_cap))
     if not test_pairs.empty:
         wide = test_pairs.pivot(index=["image", "patient", "lesion", "component", "level"],
                                 columns="arm", values="retained").reset_index()
@@ -349,13 +385,16 @@ def run(args):
         summarize(wide.assign(clean_detected=True), args.bootstrap, opts.seed).to_csv(out/"blur_retention.csv", index=False)
         test_pairs.to_csv(out/"paired_views.csv", index=False)
     else:
-        (out/"blur_status.txt").write_text("No eligible clean-detected external lesion/control pairs.\n")
-    paired_probe_report(test_pairs, probes).to_csv(out/"probe_comparison.csv", index=False)
+        (out/"blur_status.txt").write_text("No eligible clean-detected lesion/control pairs.\n")
+    predictions = (crossfit_probes(test_pairs) if args.exploratory_existing
+                   else predict_probes(test_pairs, probes))
+    paired_probe_report(predictions).to_csv(out/"probe_comparison.csv", index=False)
 
     test = extract(external).sort_values("image").reset_index(drop=True)
     risks = {name: checkers[name].predict_proba(test[cols])[:, 1] for name, cols in arms.items()}
     results = pd.DataFrame(compare(test, risks, cutoffs, .9, args.bootstrap, opts.seed))
-    results.to_csv(out/"external_deferral.csv", index=False)
+    filename = "exploratory_deferral.csv" if args.exploratory_existing else "external_deferral.csv"
+    results.to_csv(out/filename, index=False)
     print(clean_totals.to_string(index=False))
     print(results.loc[(results["mode"] == "matched") & (results.baseline == "")].to_string(index=False))
     print(f"Results: {out}")
@@ -363,12 +402,21 @@ def run(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("study", "annotations", "ma-checkpoint", "fresh-lesions", "fresh-natural", "out"):
+    for name in ("study", "annotations", "ma-checkpoint", "out"):
         parser.add_argument("--"+name, required=True, type=Path)
+    parser.add_argument("--fresh-lesions", type=Path)
+    parser.add_argument("--fresh-natural", type=Path)
+    parser.add_argument("--exploratory-existing", action="store_true",
+                        help="Reuse specialist selection and the previously inspected natural test split")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--bootstrap", type=int, default=1000)
     parser.add_argument("--pair-cap", type=int, default=12)
     args = parser.parse_args()
+    if args.exploratory_existing:
+        if args.fresh_lesions or args.fresh_natural:
+            parser.error("Choose either exploratory reuse or both fresh cohort manifests")
+    elif args.fresh_lesions is None or args.fresh_natural is None:
+        parser.error("Supply both fresh cohort manifests or explicitly select --exploratory-existing")
     if min(args.bootstrap, args.pair_cap) <= 0:
         parser.error("Bootstrap count and pair cap must be positive")
     run(args)

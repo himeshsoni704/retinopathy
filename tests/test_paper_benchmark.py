@@ -1,10 +1,11 @@
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
 from PIL import Image
 
-from dr.paper_benchmark import check_independence, clean_deltas, lesion_threshold, tiles
+from dr.paper_benchmark import check_independence, clean_deltas, crossfit_probes, lesion_threshold, tiles
 
 
 class PaperBenchmarkTests(unittest.TestCase):
@@ -33,3 +34,15 @@ class PaperBenchmarkTests(unittest.TestCase):
         row = clean_deltas(a, 30, 11).iloc[0]
         self.assertEqual(row.patients, 2)
         self.assertAlmostEqual(row.sensitivity_delta, .5)
+
+    def test_crossfit_holds_out_entire_patient(self):
+        pairs = pd.DataFrame(dict(patient=["a", "a", "b", "c"]))
+        with patch("dr.paper_benchmark.train_probes",
+                   side_effect=lambda fitted: set(fitted.patient)), patch(
+                       "dr.paper_benchmark.predict_probes") as predict:
+            def verify(held, fitted_patients):
+                self.assertTrue(fitted_patients.isdisjoint(held.patient))
+                return held
+            predict.side_effect = verify
+            self.assertEqual(len(crossfit_probes(pairs)), 4)
+            self.assertEqual(predict.call_count, 3)

@@ -122,7 +122,6 @@ def patch_tensor(image):
 @torch.inference_mode()
 def native_map(model, image, patch, batch, device, preprocessing="rgb", stride=None):
     """Blend overlapping probabilities; retain the original cropped-image grid."""
-    from .runtime import autocast
     stride = patch*3//4 if stride is None else stride
     if not 1 <= stride <= patch:
         raise ValueError("Stride must be positive and no larger than patch")
@@ -139,9 +138,15 @@ def native_map(model, image, patch, batch, device, preprocessing="rgb", stride=N
     for start in range(0, len(coords), batch):
         part = coords[start:start+batch]
         x = torch.stack([patch_tensor(input_image[y:y+patch, x:x+patch]) for y,x in part]).to(device)
-        # Model and metrics use the same inference precision for calibration and test.
-        with autocast(device, "fp16" if device.type == "cuda" else "fp32"):
-            values = model(x).float().sigmoid()[:, 0].cpu().numpy()
+        # Use the same FP32 forward for validation, calibration and external evaluation.
+        with torch.autocast(device.type, enabled=False):
+            logits = model(x).float()
+        if not torch.isfinite(logits).all():
+            raise FloatingPointError(
+                f"Nonfinite native MA logits in FP32 at tile {part[0]} "
+                f"(tile batch {len(part)}, input {preprocessing}, patch {patch})"
+            )
+        values = logits.sigmoid()[:, 0].cpu().numpy()
         for (y, x), score in zip(part, values):
             total[y:y+patch, x:x+patch] += window*score
             weights[y:y+patch, x:x+patch] += window

@@ -11,6 +11,14 @@ from dr.ma_metrics import (BUDGETS, component_counts, matched_ids, operating_ind
 
 
 class FrocTests(unittest.TestCase):
+    def test_pixel_metrics_reject_nonfinite_retinal_scores(self):
+        target = np.array([[True, False]])
+        field = np.ones_like(target)
+        for value in (np.nan, np.inf, -np.inf):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(FloatingPointError, "Nonfinite MA pixel scores"):
+                    pixel_counts(np.array([[value, .1]]), target, field, .5)
+
     def test_thresholds_distinguish_empty_from_low_probability(self):
         target = np.zeros((16,16), bool)
         target[3,3] = target[12,12] = True
@@ -82,6 +90,21 @@ class NativeModelTests(unittest.TestCase):
         pred = native_map(Constant(),view,128,2,torch.device("cpu"))
         self.assertEqual(pred.shape, view.shape[:2])
         np.testing.assert_allclose(pred,.5)
+
+    def test_native_map_disables_autocast_and_rejects_nonfinite_logits(self):
+        import torch
+        from dr.ma_native import native_map
+
+        class InvalidTile(torch.nn.Module):
+            def forward(self, x):
+                if torch.is_autocast_enabled("cpu"):
+                    raise AssertionError("Native inference must disable autocast")
+                return torch.full_like(x[:, :1], float("nan"))
+
+        view = np.full((128, 128, 3), 127, np.uint8)
+        with torch.autocast("cpu", dtype=torch.bfloat16):
+            with self.assertRaisesRegex(FloatingPointError, "in FP32 at tile"):
+                native_map(InvalidTile(), view, 128, 1, torch.device("cpu"))
 
     def test_fusion_substitution_preserves_haemorrhage_features(self):
         from argparse import Namespace

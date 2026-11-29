@@ -58,6 +58,8 @@ def operating_indices(summed, n_images, cuts):
 def pixel_counts(score, mask, field, cut, bins=4096):
     score = score[field]
     mask = mask[field]
+    if not np.isfinite(score).all():
+        raise FloatingPointError("Nonfinite MA pixel scores within the retinal field")
     indices = np.minimum((np.clip(score, 0, 1)*bins).astype(np.int32), bins-1)
     h_pos = np.bincount(indices[mask], minlength=bins)
     h_neg = np.bincount(indices[~mask], minlength=bins)

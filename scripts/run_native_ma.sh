@@ -16,7 +16,7 @@ exec > >(tee -a "$run/service.log") 2>&1
 echo "Run: $run"
 common=(--study "$STUDY" --annotations "$ANNOTATIONS" --device "$device" --batch "$batch" --seed "${MA_SEED:-11}")
 "$py" -u -m dr.ma_study diagnose "${common[@]}" --dedicated "$DEDICATED" --out "$run/diagnostics"
-"$py" -u -m dr.ma_study train "${common[@]}" --out "$run/training" --epochs "${MA_EPOCHS:-12}"
+"$py" -u -m dr.ma_study train "${common[@]}" --out "$run/training" --precision "${MA_PRECISION:-fp32}" --epochs "${MA_EPOCHS:-12}"
 checkpoint="$run/training/specialist.pt"
 
 lesions="${FRESH_LESIONS:-}"

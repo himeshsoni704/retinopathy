@@ -1,6 +1,7 @@
 """Development-only MA screening, sanity gate, and native-resolution model selection."""
 from functools import lru_cache
 import json
+import os
 
 import numpy as np
 import pandas as pd
@@ -9,6 +10,7 @@ from scipy import ndimage
 import torch
 from torch.utils.data import Dataset, DataLoader
 
+from .epoch_resume import load_epoch, save_epoch
 from .images import seed_for
 from .ma_metrics import BUDGETS, CUTS, DEV_CUTS, component_counts, operating_indices, pixel_counts, pixel_summary
 from .ma_native import (ARCH, MAUNet, focal_dice, load_eye, native_map, pad_array,
@@ -21,7 +23,7 @@ def audit_masks(rows, output, old_canvas):
     """Audit legacy resampling separately from the native geometry and save overlays."""
     records = []
     preview = output/"overlays"
-    preview.mkdir()
+    preview.mkdir(exist_ok=True)
     for i, row in enumerate(rows.itertuples()):
         image, target, original = load_eye(row.path, row.ma)
         h, w = target.shape
@@ -60,10 +62,12 @@ def audit_masks(rows, output, old_canvas):
                 view[detail_mask] = [0, 255, 240]
                 Image.fromarray(inset).save(preview/f"inset-{i:03d}.png")
     table = pd.DataFrame(records)
-    table.to_csv(output/"mask_audit.csv", index=False)
     for split in ("train", "select"):
         if not (table.loc[table.split == split, "native_components"] > 0).any():
             raise ValueError(f"No native MA targets in the {split} split")
+    pending = output/"mask_audit.partial"
+    table.to_csv(pending, index=False)
+    pending.replace(output/"mask_audit.csv")
     return table
 
 
@@ -256,7 +260,11 @@ def score_checkpoint(predict, rows, cuts):
 def train_config(train, select, args, device, out, patch, preprocessing, sanity_only=False):
     torch.manual_seed(args.seed)
     dataset = EyePatches(train, patch, args.patches, args.seed, preprocessing)
-    sanity(dataset, device, args, out)
+    gate = out/"sanity.json"
+    if not gate.exists():
+        sanity(dataset, device, args, out)
+    elif not json.loads(gate.read_text())["passed"]:
+        raise RuntimeError(f"Previous mandatory MA overfit gate failed: {gate}")
     if sanity_only:
         return None
     torch.manual_seed(args.seed)
@@ -267,13 +275,18 @@ def train_config(train, select, args, device, out, patch, preprocessing, sanity_
     scaler = torch.amp.GradScaler("cuda", enabled=mode=="fp16")
     loader = DataLoader(dataset, batch_size=args.batch, num_workers=args.workers,
                         pin_memory=device.type=="cuda", shuffle=False)
-    records = []
-    best = (-1., -1.)
-    stale = 0
+    checkpoint_file = os.environ.get("DR_STAGE_EPOCH_FILE")
+    state = load_epoch(model, opt, scaler, device) if checkpoint_file else {}
+    records = state.get("history", [])
+    best = tuple(state.get("best", (-1., -1.)))
+    stale = state.get("stale", 0)
+    dataset.hard = state.get("hard", {})
     peak = out/"best.pt"
     # Cap expensive full-resolution FROC passes; full threshold sweep occurs only for the selected model.
     rows = select
-    for epoch in range(args.epochs):
+    for epoch in range(len(records), args.epochs):
+        if stale >= args.patience:
+            break
         dataset.set_epoch(epoch)
         if epoch and epoch % args.mine_every == 0:
             dataset.mine(model, device, args.batch, mode)
@@ -303,11 +316,14 @@ def train_config(train, select, args, device, out, patch, preprocessing, sanity_
             result.update(dev_mean_froc=performance, dev_pixel_pr_auc_binned=p_ap)
             if (performance, p_ap) > best:
                 best, stale = (performance, p_ap), 0
+                pending = peak.with_suffix(".partial")
                 torch.save(dict(state=model.state_dict(), ma_arch=ARCH, kind="red", patch=patch,
-                                preprocessing=preprocessing, epoch=epoch+1), peak)
+                                preprocessing=preprocessing, epoch=epoch+1), pending)
+                pending.replace(peak)
             else:
                 stale += 1
         records.append(result)
+        save_epoch(model, opt, scaler, device, dict(history=records, best=best, stale=stale, hard=dataset.hard))
         pd.DataFrame(records).to_csv(out/"history.csv", index=False)
         print(out.name, result, flush=True)
         if stale >= args.patience:

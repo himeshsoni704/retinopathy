@@ -120,7 +120,7 @@ def patch_tensor(image):
 
 
 @torch.inference_mode()
-def native_map(model, image, patch, batch, device, preprocessing="rgb", stride=None):
+def native_map(model, image, patch, batch, device, preprocessing="rgb", stride=None, *, observe=None):
     """Blend overlapping probabilities; retain the original cropped-image grid."""
     stride = patch*3//4 if stride is None else stride
     if not 1 <= stride <= patch:
@@ -146,6 +146,8 @@ def native_map(model, image, patch, batch, device, preprocessing="rgb", stride=N
                 f"Nonfinite native MA logits in FP32 at tile {part[0]} "
                 f"(tile batch {len(part)}, input {preprocessing}, patch {patch})"
             )
+        if observe is not None:
+            observe(part, patch)
         values = logits.sigmoid()[:, 0].cpu().numpy()
         for (y, x), score in zip(part, values):
             total[y:y+patch, x:x+patch] += window*score
@@ -179,7 +181,7 @@ def restore_ma(path, device):
     return model.to(device).eval(), state
 
 
-def infer_replacement(model, ck, photo, device, batch, path=None, perturbation=None):
+def infer_replacement(model, ck, photo, device, batch, path=None, perturbation=None, *, observe=None):
     # For a supplied native original, run the replacement before any fusion resampling.
     if path is not None:
         native, _, _ = native_photo(path)
@@ -197,7 +199,7 @@ def infer_replacement(model, ck, photo, device, batch, path=None, perturbation=N
             sigma = {2:2, 5:6}[level]*scale
             blurred = native.filter(ImageFilter.GaussianBlur(sigma))
             native = apply_disk(np.asarray(native), np.asarray(blurred), center, radius)
-        score = native_map(model, native, ck["patch"], batch, device, ck["preprocessing"])
+        score = native_map(model, native, ck["patch"], batch, device, ck["preprocessing"], observe=observe)
         return project_map(score, photo.width)
     # For simulated perturbations already applied in fusion geometry, retain that geometry.
-    return native_map(model, photo, ck["patch"], batch, device, ck["preprocessing"])
+    return native_map(model, photo, ck["patch"], batch, device, ck["preprocessing"], observe=observe)

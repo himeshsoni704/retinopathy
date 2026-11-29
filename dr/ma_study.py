@@ -2,6 +2,7 @@
 import argparse
 from functools import partial
 import json
+import os
 from pathlib import Path
 from time import perf_counter
 
@@ -34,21 +35,41 @@ def setup(args):
 
 
 def train(args):
-    args.out.mkdir(parents=True, exist_ok=False)
+    resume = getattr(args, "resume", False)
+    args.out.mkdir(parents=True, exist_ok=resume)
     _, rows, manifest = setup(args)
     options = json.loads((args.study/"config.json").read_text())["options"]
-    audit_masks(rows, args.out, options["canvas"])
     train_rows, select = (rows.loc[rows.split == name] for name in ("train", "select"))
     device = device_for(args.device)
-    config = dict(vars(args), annotations_sha256=digest(args.annotations), development_sha256=digest(manifest))
-    (args.out/"config.json").write_text(json.dumps(config, indent=2, default=str))
+    config = dict({k: v for k,v in vars(args).items() if k != "resume"},
+                  annotations_sha256=digest(args.annotations), development_sha256=digest(manifest))
+    config = json.loads(json.dumps(config, default=str))
+    protocol = args.out/"config.json"
+    if protocol.exists() and json.loads(protocol.read_text()) != config:
+        raise ValueError("Native MA resume settings differ from the previous attempt")
+    protocol.write_text(json.dumps(config, indent=2))
+    if not (args.out/"mask_audit.csv").exists():
+        # A broken audit leaves no completion CSV. Repair the inputs before resume.
+        audit_masks(rows, args.out, options["canvas"])
+    if resume and (args.out/"run.json").exists():
+        compare_provenance(args.out/"specialist.pt", args, manifest)
+        return
     candidates = []
     for patch in args.patch:
         for preprocessing in args.preprocessing:
             destination = args.out/f"{patch}-{preprocessing}"
-            destination.mkdir()
-            result = train_config(train_rows, select, args, device, destination, patch,
-                                  preprocessing, args.sanity_only)
+            destination.mkdir(exist_ok=resume)
+            old_epoch_path = os.environ.get("DR_STAGE_EPOCH_FILE")
+            try:
+                if resume:
+                    os.environ["DR_STAGE_EPOCH_FILE"] = str(destination/"epoch.pt")
+                result = train_config(train_rows, select, args, device, destination, patch,
+                                      preprocessing, args.sanity_only)
+            finally:
+                if old_epoch_path is None:
+                    os.environ.pop("DR_STAGE_EPOCH_FILE", None)
+                else:
+                    os.environ["DR_STAGE_EPOCH_FILE"] = old_epoch_path
             if result:
                 candidates.append(result)
     if args.sanity_only:
@@ -102,13 +123,20 @@ def predictors(args, device, manifest):
     original_path = args.study/Path(winner["checkpoint"]).name
     if digest(original_path) != winner["sha256"]:
         raise ValueError("Frozen red checkpoint fingerprint differs")
-    for path in (args.dedicated, args.checkpoint):
+    extra = {"old_unet": args.unet} if getattr(args, "unet", None) else {}
+    if extra:
+        for path, arm in ((args.dedicated, "ma_only"), (args.unet, "unet")):
+            ck = torch.load(path, map_location="cpu", weights_only=True)
+            if ck.get("ma_ablation_arm") != arm:
+                raise ValueError(f"Expected a frozen {arm} checkpoint: {path}")
+    for path in (args.dedicated, args.checkpoint, *extra.values()):
         compare_provenance(path, args, manifest)
     model, state = restore_ma(args.checkpoint, device)
     new = partial(native_map, model, patch=state["patch"], batch=args.batch, device=device,
                   preprocessing=state["preprocessing"])
     return ({"old_red": old_predictor(original_path, True, args.batch, device), "old_dedicated": old_predictor(args.dedicated, False, args.batch, device),
-             "native_scse": lambda row, photo: new(photo)}, state, original_path)
+             "native_scse": lambda row, photo: new(photo),
+             **{k: old_predictor(p, False, args.batch, device) for k, p in extra.items()}}, state, original_path)
 
 
 def diagnose(args):
@@ -190,7 +218,7 @@ def write_report(out, predict, rows, cuts, picked, args, device):
 
 
 def blur_pairs(rows, models, picked, args):
-    """Common candidate locations, measured at the frozen 1-FP development cuts."""
+    """Common candidate locations, measured at the chosen frozen development cuts."""
     from .local_blur import apply_disk, control_center, summarize
 
     records = []
@@ -280,14 +308,17 @@ def evaluate(args):
     all_models, state, old_path = predictors(args, device, manifest)
     dev = annotations.loc[annotations.split == "select"]
     args.out.mkdir(parents=True, exist_ok=False)
-    for label,name in (("old_red",old_path),("old_dedicated",args.dedicated),("native_scse",args.checkpoint)):
+    checkpoint_paths = dict(old_red=old_path, old_dedicated=args.dedicated, native_scse=args.checkpoint)
+    if args.unet:
+        checkpoint_paths["old_unet"] = args.unet
+    for label,name in checkpoint_paths.items():
         print(f"{label}: {name}", flush=True)
     (args.out/"protocol.json").write_text(json.dumps(dict(holdout_sha256=digest(args.fresh_lesions),
-        checkpoint_hashes={k: digest(p) for k,p in zip(all_models, (old_path, args.dedicated, args.checkpoint))},
+        checkpoint_hashes={k: digest(p) for k,p in checkpoint_paths.items()},
         thresholds="Locked on specialist select; held-out FROC budget rows are descriptive",
         groups="Manifest patient IDs, eye proxies if the release omits patient linkage",
         gpu_profile="Peaks include the three resident comparators; seconds_per_image times the predictor only",
-        runtime=environment(device), blur_pairs=args.blur_pairs), indent=2))
+        runtime=environment(device), blur_pairs=args.blur_pairs, blur_budget=args.blur_budget), indent=2))
     locked, timings, selected_cuts, count_arrays = [], [], {}, {}
     calibrated = {}
     for name, predict in all_models.items():
@@ -298,7 +329,7 @@ def evaluate(args):
             summed = calibration.sum(0)
             picked = CUTS[operating_indices(summed, len(dev), CUTS)]
         calibrated[name] = picked
-        selected_cuts[name] = picked[BUDGETS.index(1)]
+        selected_cuts[name] = picked[BUDGETS.index(args.blur_budget)]
     pd.DataFrame([dict(model=name, development_fp_budget=budget, threshold=cut)
                   for name,cuts in calibrated.items() for budget,cut in zip(BUDGETS,cuts)]).to_csv(
         args.out/"thresholds_before_scoring.csv", index=False)
@@ -314,7 +345,7 @@ def evaluate(args):
     pd.concat(locked).to_csv(args.out/"locked_comparison.csv", index=False)
     pd.DataFrame(timings).to_csv(args.out/"evaluation_runtime.csv", index=False)
     differences = []
-    for baseline in ("old_red", "old_dedicated"):
+    for baseline in (name for name in all_models if name != "native_scse"):
         change, ci = paired_sensitivity_delta(count_arrays["native_scse"], count_arrays[baseline],
                                               rows.patient, args.bootstrap, args.seed)
         differences.append(pd.DataFrame(dict(baseline=baseline, development_fp_budget=BUDGETS,
@@ -324,6 +355,75 @@ def evaluate(args):
         pairs, retention = blur_pairs(rows, all_models, selected_cuts, args)
         pairs.to_csv(args.out/"paired_native_blur.csv", index=False)
         retention.to_csv(args.out/"paired_native_retention.csv", index=False)
+        if "haemorrhage" in rows:
+            evaluate_haemorrhages(rows, dev, old_path, args, device)
+
+
+def evaluate_haemorrhages(rows, dev, old_path, args, device):
+    from .local_blur import apply_disk, control_center, summarize
+    from .ma_native import native_photo
+    from .paper_benchmark import clean_counts, lesion_threshold
+
+    ck = torch.load(old_path, map_location="cpu", weights_only=True)
+    model = Specialist("red", ck["arch"]).to(device).eval()
+    model.load_state_dict(ck["state"])
+    def maps(view):
+        return heatmaps(model, view, ck["patch"], args.batch, device)
+
+    counts = clean_counts(dev, maps, dict.fromkeys(("ma", "haemorrhage"), finite_cuts()), ck["canvas"])
+    he = counts[counts.lesion == "haemorrhage"].groupby("cut", as_index=False)[["hits", "fp"]].sum()
+    threshold = lesion_threshold(he, len(dev))
+    (args.out/"haemorrhage_threshold.json").write_text(json.dumps({"threshold": threshold, "source": "development select"}))
+    records = []
+    for row in rows.itertuples():
+        if row.haemorrhage in ("-", ""):
+            continue
+        view, size, box = native_photo(row.path)
+        source = np.asarray(view)
+        with Image.open(row.haemorrhage) as target:
+            if target.size != size:
+                raise ValueError(f"Unregistered haemorrhage mask: {row.image}")
+            mask = np.asarray(target.convert("L").crop(box)) > 0
+        _, ma, _ = load_eye(row.path, row.ma)
+        labels, _ = ndimage.label(mask)
+        h, w = mask.shape
+        side = max(h, w)
+        def predict(image):
+            canvas = Image.new("RGB", (side, side))
+            canvas.paste(image, ((side-w)//2, (side-h)//2))
+            return reverse_map(maps(canvas.resize((ck["canvas"],)*2, Image.Resampling.LANCZOS))[1], (h,w))
+        rng = np.random.default_rng(seed_for(args.seed, row.image, "haemorrhage_pair"))
+        border = ndimage.distance_transform_edt(np.pad(source.max(2)>12, 1))[1:-1, 1:-1]
+        exclusion = ndimage.distance_transform_edt(~(ma | mask))
+        radius = max(2, round(side/32))
+        used = 0
+        clean = matched_ids(predict(view), mask, threshold)
+        for idx in rng.permutation(sorted(clean)):
+            pts = np.argwhere(labels == idx)
+            center = tuple(map(int, pts[((pts-pts.mean(0))**2).sum(1).argmin()]))
+            if border[center] <= radius:
+                continue
+            control = control_center(border, exclusion, center, radius)
+            if control is None:
+                continue
+            for level, sigma in ((2, 2), (5, 6)):
+                blur = np.asarray(view.filter(ImageFilter.GaussianBlur(sigma*side/1536)))
+                found = [idx in matched_ids(predict(apply_disk(source, blur, pos, radius)), mask, threshold)
+                         for pos in (center, control)]
+                records.append(dict(image=row.image, patient=row.patient, lesion="haemorrhage",
+                                    component=int(idx), level=level, clean_detected=True,
+                                    target_detected=found[0], control_detected=found[1]))
+            used += 1
+            if used >= args.blur_pairs:
+                break
+    pairs = pd.DataFrame(records)
+    pairs.to_csv(args.out/"paired_haemorrhage.csv", index=False)
+    (summarize(pairs, args.bootstrap, args.seed) if not pairs.empty else pd.DataFrame()).to_csv(
+        args.out/"paired_haemorrhage_retention.csv", index=False)
+
+
+def finite_cuts():
+    return [*np.linspace(.05, .95, 19), 1.01]
 
 
 def main():
@@ -346,6 +446,7 @@ def main():
             p.add_argument("--mine-every", type=int, default=3)
             p.add_argument("--validate-every", type=int, default=3)
             p.add_argument("--sanity-steps", type=int, default=360)
+            p.add_argument("--resume", action="store_true", help="Recover an identical native MA run at epoch boundaries")
             p.add_argument("--sanity-only", action="store_true")
             p.add_argument("--scratch", action="store_true")
             p.add_argument("--precision", choices=["auto","fp16","bf16","fp32"], default="auto")
@@ -355,6 +456,8 @@ def main():
             for key in ("checkpoint", "dedicated", "fresh-lesions"):
                 p.add_argument("--"+key, type=Path, required=True)
             p.add_argument("--bootstrap", type=int, default=1000)
+            p.add_argument("--unet", type=Path, help="Additional frozen MA-only U-Net comparator")
+            p.add_argument("--blur-budget", type=float, choices=BUDGETS, default=1.)
             p.add_argument("--blur-pairs", type=int, default=1, help="Maximum native pairs per eye; zero disables")
     args = parser.parse_args()
     if args.batch < 1:

@@ -157,7 +157,7 @@ class TrainingPatches(torch.utils.data.Dataset):
 
 
 @torch.inference_mode()
-def heatmaps(model, image, patch, batch, device):
+def heatmaps(model, image, patch, batch, device, *, observe=None):
     """Tile the shared high-resolution field and average at overlapping boundaries."""
     w,h = image.size
     def starts(n):
@@ -171,6 +171,8 @@ def heatmaps(model, image, patch, batch, device):
         locations = coords[start:start+batch]
         tiles = [tensor(image.crop((x,y,x+patch,y+patch))) for x,y in locations]
         pred = model(torch.stack(tiles).to(device)).float().sigmoid().cpu().numpy()
+        if observe is not None:
+            observe([(y, x) for x, y in locations], patch)
         if total is None:
             total = np.zeros((pred.shape[1],h,w),np.float32)
         for prob,(x,y) in zip(pred,locations):

@@ -58,21 +58,22 @@ def load_annotated(path):
     fields = ["image", "patient", "path", *LESIONS]
     if not set(fields) <= set(rows) or rows.empty or (rows[fields] == "").any().any():
         raise ValueError("External annotation CSV needs image,patient,path,ma,haemorrhage. Use - for reviewed empty masks.")
-    rows = rows[fields].copy()
-    for key in ("path", *LESIONS):
+    optional = [k for k in ("hard_exudate", "soft_exudate") if k in rows]
+    rows = rows[fields + optional].copy()
+    for key in ("path", *LESIONS, *optional):
         rows[key] = rows[key].map(lambda p: str((path.resolve().parent / p).resolve()) if p != "-" else p)
     if rows.image.duplicated().any() or rows.path.duplicated().any() or "-" in set(rows.path):
         raise ValueError("Expected unique external images and valid image paths")
     return rows
 
 
-def clean_counts(examples, predict, cuts, canvas):
-    from .specialists import _match_components, canonical
+def clean_counts(examples, predict, cuts, canvas, kind="red"):
+    from .specialists import CHANNELS, _match_components, canonical
     records = []
     for _, row in examples.iterrows():
-        photo, masks = canonical(row, "red", canvas)
+        photo, masks = canonical(row, kind, canvas)
         maps = predict(photo)
-        for i, lesion in enumerate(LESIONS):
+        for i, lesion in enumerate(CHANNELS[kind]):
             gt, n = ndimage.label(masks[i])
             for cut in cuts[lesion]:
                 hits, fp, _ = _match_components(maps[i], cut, gt, n)
@@ -230,7 +231,7 @@ def regional_features(photos, predict, probes):
 def run(args):
     import joblib
     from torch import load
-    from .biomarker_fusion import GlobalViews, split_policy
+    from .biomarker_fusion import GlobalViews, local_table, split_policy
     from .data import Photos, read_manifest
     from .features import D, Q, U, collect
     from .lesion_visibility import compare
@@ -276,7 +277,16 @@ def run(args):
     if not (external.grade >= 2).any() or not (external.grade < 2).any():
         raise ValueError("Natural evaluation needs both referable and nonreferable photos")
 
-    winner = json.loads((root/"winners.json").read_text())["red"]
+    winners = json.loads((root/"winners.json").read_text())
+    winner = winners["red"]
+    companion_paths = {}
+    if args.all_specialists:
+        for kind in ("bright", "vessel"):
+            spec = winners[kind]
+            path = root / Path(spec["checkpoint"]).name
+            if digest(path) != spec["sha256"]:
+                raise ValueError(f"Frozen specialist changed: {kind}")
+            companion_paths[kind] = path
     red = root/Path(winner["checkpoint"]).name
     if digest(red) != winner["sha256"]:
         raise ValueError("Frozen red specialist changed")
@@ -332,8 +342,13 @@ def run(args):
     def extract(frame):
         photos = Photos(frame, canvas, opts.view_seed, "natural")
         global_scores, _ = collect(GlobalViews(photos, opts.size), opts)
-        return global_scores.merge(regional_features(photos, new, probes), on="image",
+        table = global_scores.merge(regional_features(photos, new, probes), on="image",
                                    validate="one_to_one", sort=False)
+        if companion_paths:
+            companion_views = Photos(frame, opts.canvas, opts.view_seed, "natural")
+            companion = local_table(companion_views, list(companion_paths.values()), opts)
+            table = table.merge(companion, on=["image", "variant"], validate="one_to_one", sort=False)
+        return table
 
     fitted = extract(development.loc[(development.split == "fit") & (development.grade >= 0)])
     calibration, _ = split_policy(extract(development.loc[(development.split == "policy") &
@@ -341,7 +356,7 @@ def run(args):
     if fitted.empty or calibration.empty or set(fitted.patient) & set(calibration.patient):
         raise ValueError("Need distinct labelled fitting and calibration patients")
     # The raw local control has the same tile inputs before the learned transformation.
-    local = [c for c in fitted if c.startswith("local_")]
+    local = [c for c in fitted if c.startswith(("local_", "bio_bright_", "bio_vessel_"))]
     visibility = [c for c in fitted if c.startswith("visibility_")]
     base = U + Q + D
     arms = {"confidence": U, "confidence_quality": U+Q, "global_damage": base,
@@ -363,7 +378,7 @@ def run(args):
         cohorts={k: digest(getattr(args, k)) for k in
                  ("annotations", "fresh_lesions", "fresh_natural", "ma_checkpoint")
                  if getattr(args, k) is not None},
-        artifacts={str(p): digest(p) for p in (red, *opts.graders, opts.damage, opts.quality)},
+        artifacts={str(p): digest(p) for p in (red, *opts.graders, opts.damage, opts.quality, *companion_paths.values())},
         model_bundle_sha256=digest(out/"frozen_models.joblib")), indent=2))
 
     clean = pd.concat([clean_counts(external_masks, pred, {k: [v] for k, v in thresholds[name].items()},
@@ -376,6 +391,29 @@ def run(args):
     clean_totals["fp_per_image"] = clean_totals.false_positives / clean_totals.images
     clean_totals.to_csv(out/"clean_summary.csv", index=False)
     clean_deltas(clean, args.bootstrap, opts.seed).to_csv(out/"clean_paired_delta.csv", index=False)
+    if "bright" in companion_paths and {"hard_exudate", "soft_exudate"} <= set(external_masks):
+        ck = load(companion_paths["bright"], map_location="cpu", weights_only=True)
+        bright = Specialist("bright", ck["arch"]).to(device).eval()
+        bright.load_state_dict(ck["state"])
+        def bright_maps(photo):
+            return maps(bright, ck, photo)
+        names = ("hard_exudate", "soft_exudate")
+        annotated_bright = annotation_rows(args.annotations, "bright", development)
+        bright_dev = annotated_bright.loc[annotated_bright.split == "select"]
+        counts = clean_counts(bright_dev, bright_maps, dict.fromkeys(names, grid["ma"]),
+                              ck["canvas"], "bright")
+        cuts = {k: [lesion_threshold(g.groupby("cut", as_index=False)[["hits", "fp"]].sum(),
+                                    len(bright_dev))] for k,g in counts.groupby("lesion")}
+        bright_test = clean_counts(external_masks, bright_maps, cuts, ck["canvas"], "bright")
+        bright_test.to_csv(out/"bright_clean_by_image.csv", index=False)
+        totals = bright_test.groupby(["lesion", "cut"], as_index=False).agg(
+            annotated=("annotated", "sum"), detected=("hits", "sum"), fp=("fp", "sum"),
+            eyes=("image", "nunique"))
+        totals["sensitivity"] = totals.detected / totals.annotated
+        totals["fp_per_image"] = totals.fp / totals.eyes
+        totals.to_csv(out/"bright_clean_summary.csv", index=False)
+        del bright
+
     test_pairs = (dev_pairs if args.exploratory_existing else
                   paired(external_masks, new, pair_thresholds, canvas, opts.seed, args.pair_cap))
     if not test_pairs.empty:
@@ -408,6 +446,8 @@ def main():
     parser.add_argument("--fresh-natural", type=Path)
     parser.add_argument("--exploratory-existing", action="store_true",
                         help="Reuse specialist selection and the previously inspected natural test split")
+    parser.add_argument("--all-specialists", action="store_true",
+                        help="Include frozen bright and vessel evidence in both local deferral arms")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--bootstrap", type=int, default=1000)
     parser.add_argument("--pair-cap", type=int, default=12)

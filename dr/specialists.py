@@ -49,7 +49,7 @@ def stages_for(arch, pretrained):
 
 
 class Specialist(nn.Module):
-    def __init__(self, kind, arch, pretrained=False, policy="full", last=1):
+    def __init__(self, kind, arch, pretrained=False, policy="full", last=1, outputs=None):
         super().__init__()
         if arch not in CANDIDATES[kind]:
             raise ValueError(f"Unsupported {kind} architecture {arch}")
@@ -58,7 +58,7 @@ class Specialist(nn.Module):
         tune(self.encoder, stages, policy, last)
         self.context = nn.Conv2d(late,32,1)
         self.decoder = nn.Sequential(nn.Conv2d(early+32,32,3,padding=1),nn.ReLU(),
-                                     nn.Conv2d(32,len(CHANNELS[kind]),1))
+                                     nn.Conv2d(32,outputs if outputs is not None else len(CHANNELS[kind]),1))
 
     def train(self, mode=True):
         super().train(mode)
@@ -197,15 +197,16 @@ def _match_components(score, threshold, gt, n):
     return np.array([len(found),m-len(found),n])
 
 
-def validate(model, rows, kind, args, patch, device):
+def validate(model, rows, kind, args, patch, device, channels=None):
     model.eval()
     thresholds = np.linspace(.05,.95,19)
-    counts = np.zeros((len(CHANNELS[kind]),len(thresholds),3))
-    dice = np.zeros((len(CHANNELS[kind]),2))
+    channels = list(range(len(CHANNELS[kind]))) if channels is None else list(channels)
+    counts = np.zeros((len(channels),len(thresholds),3))
+    dice = np.zeros((len(channels),2))
     for _,row in rows.iterrows():
         im,mask = canonical(row,kind,args.canvas)
         maps = heatmaps(model,im,patch,args.patch_batch,device)
-        for c,(score,target) in enumerate(zip(maps,mask)):
+        for c,(score,target) in enumerate(zip(maps[channels],mask[channels])):
             dice[c] += [2*((score>=.5)&target).sum(),(score>=.5).sum()+target.sum()]
             if kind!="vessel":
                 gt, n = ndimage.label(target)
@@ -222,13 +223,15 @@ def validate(model, rows, kind, args, patch, device):
     return float(np.mean(scores))
 
 
-def train_candidate(rows, kind, arch, policy, args, out):
+def train_candidate(rows, kind, arch, policy, args, out, *, model_factory=None,
+                    target_channels=None, selection_channels=None, checkpoint_metadata=None):
     torch.manual_seed(args.seed)
     patch = args.vessel_patch if kind in ("vessel","beading") else args.patch
     train = TrainingPatches(rows[rows.split=="train"],kind,args.canvas,patch,args.patches_per_eye,args.seed,
                             getattr(args, "hard_negatives", None))
     device = device_for(args.device)
-    model = Specialist(kind,arch,not args.scratch,policy,args.last).to(device)
+    model = (Specialist(kind,arch,not args.scratch,policy,args.last) if model_factory is None
+             else model_factory()).to(device)
     opt = torch.optim.AdamW((p for p in model.parameters() if p.requires_grad),lr=.0003)
     batches = torch.utils.data.DataLoader(train,batch_size=args.patch_batch,shuffle=True,
                           num_workers=args.workers,pin_memory=device.type=="cuda")
@@ -239,7 +242,8 @@ def train_candidate(rows, kind, arch, policy, args, out):
     best, history = recovered.get("best",-1.), recovered.get("history",[])
     best_state = recovered.pop("best_state",None)
     def write_best(state):
-        torch.save(dict(state=state,kind=kind,arch=arch,patch=patch,canvas=args.canvas),out)
+        torch.save(dict(state=state,kind=kind,arch=arch,patch=patch,canvas=args.canvas)
+                   | (checkpoint_metadata or {}),out)
     if best_state is not None:
         write_best(best_state)
     for epoch in range(len(history),args.specialist_epochs):
@@ -247,6 +251,8 @@ def train_candidate(rows, kind, arch, policy, args, out):
         train.epoch = epoch
         model.train()
         for x,y in batches:
+            if target_channels is not None:
+                y = y[:, list(target_channels)]
             x,y = x.to(device),y.to(device)
             opt.zero_grad(set_to_none=True)
             with autocast(device,mode):
@@ -260,7 +266,9 @@ def train_candidate(rows, kind, arch, policy, args, out):
             scaler.scale(loss).backward()
             scaler.step(opt)
             scaler.update()
-        score = validate(model,rows[rows.split=="select"],kind,args,patch,device)
+        selected = rows[rows.split=="select"]
+        score = (validate(model,selected,kind,args,patch,device) if selection_channels is None else
+                 validate(model,selected,kind,args,patch,device,channels=selection_channels))
         history.append(score)
         print(f"{kind}/{arch}/{policy} epoch={epoch+1}/{args.specialist_epochs} "
               f"validation={score:.5f} seconds={time.perf_counter()-started:.1f}",flush=True)

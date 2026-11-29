@@ -1,6 +1,7 @@
 """Prepare the official IDRiD test and unused EyeQ/EyePACS patients."""
 import argparse
 import io
+import json
 from pathlib import Path
 import re
 import shutil
@@ -111,22 +112,61 @@ def eyeq_external(args, out):
                              grade=selected.level, quality=selected.quality, split="external"))
 
 
+def historical_eyeq(path, cap, seed):
+    """Use originals from the old EyePACS test split for a cross-cohort check."""
+    table = pd.read_csv(path, dtype={"image": str, "patient": str})
+    table["eye_patient"] = table.image.map(lambda v: Path(v).stem.lower()).str.extract(EYE, expand=False)
+    if table.eye_patient.isna().any() or table.groupby("eye_patient").split.nunique().max() != 1:
+        raise ValueError("Historical EyePACS patients must have valid IDs and disjoint splits")
+    test = table.loc[(table.split == "test") & table.quality.isin([1, 2]) & table.grade.between(0, 4)].copy()
+    patients = sorted(test.eye_patient.unique())
+    selected = np.random.default_rng(seed).permutation(patients)[:cap]
+    test = test.loc[test.eye_patient.isin(selected)].sort_values("image")
+    if set(test.grade >= 2) != {False, True}:
+        raise ValueError("Historical test subset needs both referable and nonreferable images")
+    test["path"] = test.path.map(lambda name: str((path.resolve().parent/name).resolve()))
+    missing = [p for p in test.path if not Path(p).is_file()]
+    if missing:
+        raise FileNotFoundError(f"{len(missing)} selected original EyePACS images are missing, including {missing[0]}")
+    return test.assign(split="external", patient="eyepacs_"+test.eye_patient)[
+        ["image", "patient", "path", "grade", "quality", "split"]]
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    for name in ("idrid-archive", "eyepacs-archive", "eyeq-labels", "prior-eyepacs", "out"):
+    for name in ("idrid-archive", "out"):
         p.add_argument("--"+name, required=True, type=Path)
+    for name in ("eyepacs-archive", "eyeq-labels", "prior-eyepacs"):
+        p.add_argument("--"+name, type=Path)
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--historical-eyepacs-test", action="store_true")
+    mode.add_argument("--idrid-only", action="store_true")
     p.add_argument("--patients", type=int, default=180)
     p.add_argument("--seed", type=int, default=20261129)
     args = p.parse_args()
     if args.patients < 1:
         p.error("--patients must be positive")
-    for key in ("idrid_archive", "eyepacs_archive", "eyeq_labels", "prior_eyepacs"):
-        if not getattr(args, key).is_file():
-            p.error(f"Missing {key}: {getattr(args, key)}")
+    required = ["idrid_archive"]
+    if args.historical_eyepacs_test:
+        required += ["prior_eyepacs"]
+    elif not args.idrid_only:
+        required += ["eyepacs_archive", "eyeq_labels", "prior_eyepacs"]
+    for key in required:
+        path = getattr(args, key)
+        if path is None or not path.is_file():
+            p.error(f"Missing {key}: {path}")
     args.out = args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=False)
     idrid_test(args.idrid_archive, args.out).to_csv(args.out/"idrid_test.csv", index=False)
-    eyeq_external(args, args.out).to_csv(args.out/"eyeq_external.csv", index=False)
+    if not args.idrid_only:
+        table = (historical_eyeq(args.prior_eyepacs, args.patients, args.seed)
+                 if args.historical_eyepacs_test else eyeq_external(args, args.out))
+        table.to_csv(args.out/"eyeq_external.csv", index=False)
+        note = ("Historical EyePACS test cohort previously analyzed by a different pipeline"
+                if args.historical_eyepacs_test else "EyePACS patients outside the prior 50% cohort")
+        (args.out/"eyeq_external.provenance.json").write_text(json.dumps(dict(
+            source=note, historical_manifest=str(args.prior_eyepacs.resolve()),
+            patients=table.patient.nunique(), images=len(table), seed=args.seed), indent=2))
 
 
 if __name__ == "__main__":

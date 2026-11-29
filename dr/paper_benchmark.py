@@ -264,17 +264,22 @@ def run(args):
     else:
         used = pd.concat([development, annotations], ignore_index=True)
         external_masks = load_annotated(args.fresh_lesions)
-        external = read_manifest(args.fresh_natural)
         check_independence(external_masks, used, "External lesion cohort")
-        check_independence(external, used, "External natural cohort")
-        if (set(external.split) != {"external"} or not external.quality.isin([1, 2]).all()
-                or (external.grade < 0).any()):
-            raise ValueError("Fresh natural CSV must contain labelled originals, quality 1/2, split external")
+        external = None
+        if not args.lesions_only:
+            external = read_manifest(args.fresh_natural)
+            check_independence(external, used, "External natural cohort")
+            if (set(external.split) != {"external"} or not external.quality.isin([1, 2]).all()
+                    or (external.grade < 0).any()):
+                raise ValueError("Fresh natural CSV must contain labelled originals, quality 1/2, split external")
         seen = {digest(p) for p in set(used.path)}
-        if any(digest(p) in seen for p in {*external_masks.path, *external.path}):
+        evaluation_paths = set(external_masks.path)
+        if external is not None:
+            evaluation_paths.update(external.path)
+        if any(digest(p) in seen for p in evaluation_paths):
             raise ValueError("External image bytes duplicate previously used images")
         scope = "External evaluation, disjoint by manifest identifiers, paths and exact image bytes"
-    if not (external.grade >= 2).any() or not (external.grade < 2).any():
+    if external is not None and set(external.grade >= 2) != {False, True}:
         raise ValueError("Natural evaluation needs both referable and nonreferable photos")
 
     winners = json.loads((root/"winners.json").read_text())
@@ -350,21 +355,23 @@ def run(args):
             table = table.merge(companion, on=["image", "variant"], validate="one_to_one", sort=False)
         return table
 
-    fitted = extract(development.loc[(development.split == "fit") & (development.grade >= 0)])
-    calibration, _ = split_policy(extract(development.loc[(development.split == "policy") &
-                                                           (development.grade >= 0)]), opts.split_seed)
-    if fitted.empty or calibration.empty or set(fitted.patient) & set(calibration.patient):
-        raise ValueError("Need distinct labelled fitting and calibration patients")
-    # The raw local control has the same tile inputs before the learned transformation.
-    local = [c for c in fitted if c.startswith(("local_", "bio_bright_", "bio_vessel_"))]
-    visibility = [c for c in fitted if c.startswith("visibility_")]
-    base = U + Q + D
-    arms = {"confidence": U, "confidence_quality": U+Q, "global_damage": base,
-            "local_evidence": base+local, "regional_visibility": base+local+visibility}
-    checkers = {name: fit_one(fitted, cols, errors(fitted, "grade"), False, opts.seed)
-                for name, cols in arms.items()}
-    cutoffs = {name: float(np.quantile(checkers[name].predict_proba(calibration[cols])[:, 1],
-                                      .9, method="inverted_cdf")) for name, cols in arms.items()}
+    checkers, arms, cutoffs = {}, {}, {}
+    if not args.lesions_only:
+        fitted = extract(development.loc[(development.split == "fit") & (development.grade >= 0)])
+        calibration, _ = split_policy(extract(development.loc[(development.split == "policy") &
+                                                               (development.grade >= 0)]), opts.split_seed)
+        if fitted.empty or calibration.empty or set(fitted.patient) & set(calibration.patient):
+            raise ValueError("Need distinct labelled fitting and calibration patients")
+        # The raw local control has the same tile inputs before the learned transformation.
+        local = [c for c in fitted if c.startswith(("local_", "bio_bright_", "bio_vessel_"))]
+        visibility = [c for c in fitted if c.startswith("visibility_")]
+        base = U + Q + D
+        arms = {"confidence": U, "confidence_quality": U+Q, "global_damage": base,
+                "local_evidence": base+local, "regional_visibility": base+local+visibility}
+        checkers = {name: fit_one(fitted, cols, errors(fitted, "grade"), False, opts.seed)
+                    for name, cols in arms.items()}
+        cutoffs = {name: float(np.quantile(checkers[name].predict_proba(calibration[cols])[:, 1],
+                                          .9, method="inverted_cdf")) for name, cols in arms.items()}
     out.mkdir(parents=True, exist_ok=False)
     joblib.dump(dict(probes=probes, checkers=checkers, arms=arms, thresholds=cutoffs),
                 out/"frozen_models.joblib")
@@ -373,6 +380,9 @@ def run(args):
         companion="missed referable rate; fixed calibration cutoffs also reported",
         canvas=canvas, seed=opts.seed, pair_cap=args.pair_cap, bootstrap=args.bootstrap,
         specialist_thresholds=thresholds, paired_thresholds=pair_thresholds, scope=scope,
+        deferral_evaluated=not args.lesions_only,
+        natural_provenance=(json.loads(args.fresh_natural.with_suffix(".provenance.json").read_text())
+             if args.fresh_natural and args.fresh_natural.with_suffix(".provenance.json").is_file() else None),
         probe_evaluation=("leave-one-patient-out on specialist selection" if args.exploratory_existing
                           else "external"),
         cohorts={k: digest(getattr(args, k)) for k in
@@ -428,6 +438,11 @@ def run(args):
                    else predict_probes(test_pairs, probes))
     paired_probe_report(predictions).to_csv(out/"probe_comparison.csv", index=False)
 
+    if args.lesions_only:
+        print(clean_totals.to_string(index=False))
+        print(f"Lesion benchmark complete. Results: {out}")
+        return
+
     test = extract(external).sort_values("image").reset_index(drop=True)
     risks = {name: checkers[name].predict_proba(test[cols])[:, 1] for name, cols in arms.items()}
     results = pd.DataFrame(compare(test, risks, cutoffs, .9, args.bootstrap, opts.seed))
@@ -444,6 +459,7 @@ def main():
         parser.add_argument("--"+name, required=True, type=Path)
     parser.add_argument("--fresh-lesions", type=Path)
     parser.add_argument("--fresh-natural", type=Path)
+    parser.add_argument("--lesions-only", action="store_true")
     parser.add_argument("--exploratory-existing", action="store_true",
                         help="Reuse specialist selection and the previously inspected natural test split")
     parser.add_argument("--all-specialists", action="store_true",
@@ -453,8 +469,11 @@ def main():
     parser.add_argument("--pair-cap", type=int, default=12)
     args = parser.parse_args()
     if args.exploratory_existing:
-        if args.fresh_lesions or args.fresh_natural:
+        if args.fresh_lesions or args.fresh_natural or args.lesions_only:
             parser.error("Choose either exploratory reuse or both fresh cohort manifests")
+    elif args.lesions_only:
+        if args.fresh_lesions is None or args.fresh_natural is not None:
+            parser.error("--lesions-only requires --fresh-lesions and no --fresh-natural")
     elif args.fresh_lesions is None or args.fresh_natural is None:
         parser.error("Supply both fresh cohort manifests or explicitly select --exploratory-existing")
     if min(args.bootstrap, args.pair_cap) <= 0:

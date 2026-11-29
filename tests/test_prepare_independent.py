@@ -1,8 +1,10 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
 import pandas as pd
 
-from dr.prepare_independent import pick_eyeq
+from dr.prepare_independent import historical_eyeq, pick_eyeq
 
 
 class ExternalCohortTests(unittest.TestCase):
@@ -20,3 +22,19 @@ class ExternalCohortTests(unittest.TestCase):
         grades = pd.DataFrame(dict(image=["2_left", "3_left"], level=[0, 2]))
         with self.assertRaisesRegex(ValueError, "grades differ"):
             pick_eyeq(labels, pd.DataFrame({"image": ["1_left"]}), grades, 20, 11)
+
+    def test_historical_fallback_keeps_only_lower_quality_test_originals(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = ["a.jpeg", "b.jpeg", "c.jpeg", "d.jpeg"]
+            for path in paths:
+                (root / path).touch()
+            table = pd.DataFrame(dict(image=["1_left","2_left","3_left","4_left"],
+                                      patient=["1", "2", "3", "4"], path=paths,
+                                      grade=[0, 3, 4, 0], quality=[2, 1, 0, 2],
+                                      split=["test", "test", "test", "train"]))
+            manifest = root / "manifest.csv"
+            table.to_csv(manifest, index=False)
+            result = historical_eyeq(manifest, 20, 11)
+            self.assertEqual(result.image.tolist(), ["1_left", "2_left"])
+            self.assertEqual(set(result.split), {"external"})

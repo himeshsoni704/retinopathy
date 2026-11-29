@@ -62,7 +62,7 @@ def evidence(image, maps, kind):
     return result
 
 
-def local_table(photos, checkpoints, args, map_dir=None):
+def local_table(photos, checkpoints, args, map_dir=None, *, ma_checkpoint=None):
     tables = []
     device = device_for(args.device)
     for ck in checkpoints:
@@ -74,15 +74,24 @@ def local_table(photos, checkpoints, args, map_dir=None):
         model.load_state_dict(state.pop("state"))
         model.eval().to(device)
         rows = []
+        use_ma = kind == "red" and ma_checkpoint is not None
+        if use_ma:
+            from .ma_native import infer_replacement, restore_ma
+            replacement, ma_state = restore_ma(ma_checkpoint, device)
         for i in range(len(photos)):
             im,row = photos.view(i)
             maps = heatmaps(model,im,state["patch"],args.patch_batch,device)
+            if use_ma:
+                source = photos.frame.iloc[photos.items[i][0]].path if row["variant"] == "original" else None
+                maps[0] = infer_replacement(replacement, ma_state, im, device, args.patch_batch, source)
             if map_dir is not None:
                 np.savez_compressed(map_dir/f"{kind}-{i}.npz", probabilities=maps,
                                     channels=CHANNELS[kind], image=row["image"], variant=row["variant"])
             rows.append(dict(image=row["image"],variant=row["variant"],**evidence(im,maps,kind)))
         tables.append(pd.DataFrame(rows).set_index(["image","variant"],verify_integrity=True))
         del model
+        if use_ma:
+            del replacement
     return pd.concat(tables,axis=1,verify_integrity=True).reset_index()
 
 

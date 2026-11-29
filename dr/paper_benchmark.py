@@ -23,6 +23,8 @@ def tiles(photo, maps):
     grey = np.asarray(photo.convert("L"), dtype=float) / 255
     sharpness = ndimage.laplace(grey)
     valid = ndimage.binary_erosion(field)
+    if not valid.any():
+        valid = field
     rows = []
     for y, ys in enumerate(np.array_split(np.arange(grey.shape[0]), 8)):
         for x, xs in enumerate(np.array_split(np.arange(grey.shape[1]), 8)):
@@ -67,12 +69,12 @@ def load_annotated(path):
     return rows
 
 
-def clean_counts(examples, predict, cuts, canvas, kind="red"):
+def clean_counts(examples, predict, cuts, canvas, kind="red", *, source_predict=None):
     from .specialists import CHANNELS, _match_components, canonical
     records = []
     for _, row in examples.iterrows():
         photo, masks = canonical(row, kind, canvas)
-        maps = predict(photo)
+        maps = predict(photo) if source_predict is None else source_predict(photo, row.path)
         for i, lesion in enumerate(CHANNELS[kind]):
             gt, n = ndimage.label(masks[i])
             for cut in cuts[lesion]:
@@ -102,7 +104,7 @@ def clean_deltas(clean, bootstrap, seed):
                               ci_low=bounds[0], ci_high=bounds[1], valid_bootstraps=int(valid.sum()))])
 
 
-def paired(examples, predict, thresholds, canvas, seed, cap):
+def paired(examples, predict, thresholds, canvas, seed, cap, *, source_predict=None):
     from .images import degrade, seed_for
     from .lesion_visibility import matched_components
     from .local_blur import apply_disk, control_center
@@ -118,7 +120,7 @@ def paired(examples, predict, thresholds, canvas, seed, cap):
         field = source.max(axis=2) > 12
         border = ndimage.distance_transform_edt(np.pad(field, 1))[1:-1, 1:-1]
         away = ndimage.distance_transform_edt(~masks.any(axis=0))
-        clean = predict(photo)
+        clean = predict(photo) if source_predict is None else source_predict(photo, row.path)
         rng = np.random.default_rng(seed_for(seed, row.image))
         degraded = {level: np.asarray(degrade(photo, "defocus", level, rng)) for level in (2, 5)}
         for i, lesion in enumerate(LESIONS):
@@ -142,7 +144,8 @@ def paired(examples, predict, thresholds, canvas, seed, cap):
                     retained = {}
                     for arm, pos in (("target", center), ("control", control)):
                         view = apply_disk(source, blurred, pos, radius)
-                        maps = predict(view)
+                        maps = (predict(view) if source_predict is None
+                                else source_predict(view, row.path, perturbation=(pos, radius, level)))
                         retained[arm] = idx in matched_components(maps[i], masks[i], cut)
                         features = tiles(view, maps)
                         local = features.loc[(features.lesion == lesion) & (features.tile_y == y)
@@ -206,22 +209,28 @@ def paired_probe_report(predictions):
     return pd.DataFrame(records, columns=["lesion", "method", "photos", "patients", "views", "brier", "auroc"])
 
 
-def regional_features(photos, predict, probes):
+def regional_features(photos, predict, probes, *, source_predict=None):
     records = []
     for i in range(len(photos)):
         photo, row = photos.view(i)
-        features = tiles(photo, predict(photo))
+        maps = (predict(photo) if source_predict is None
+                else source_predict(photo, photos.frame.iloc[photos.items[i][0]].path))
+        features = tiles(photo, maps)
         values = {"image": row["image"]}
+        supported = features.field_fraction >= .5
+        status = "standard"
+        if not supported.any():
+            supported = features.field_fraction > 0
+            status = "partial" if supported.any() else "empty"
+        values["regional_tile_status"] = status
         for name in LESIONS:
-            t = features.loc[(features.lesion == name) & (features.field_fraction >= .5)]
-            if t.empty:
-                raise ValueError(f"No valid retinal tiles for {row['image']}")
+            t = features.loc[(features.lesion == name) & supported]
             for col in IMAGE_COLS + HEAT_COLS:
-                values[f"local_{name}_{col}_mean"] = t[col].mean()
-                values[f"local_{name}_{col}_p10"] = t[col].quantile(.1)
+                values[f"local_{name}_{col}_mean"] = t[col].mean() if not t.empty else 0.
+                values[f"local_{name}_{col}_p10"] = t[col].quantile(.1) if not t.empty else 0.
             if (name, "learned_detectability") in probes:
                 model, cols = probes[name, "learned_detectability"]
-                probability = model.predict_proba(t[cols])[:, 1]
+                probability = model.predict_proba(t[cols])[:, 1] if not t.empty else np.zeros(1)
                 values[f"visibility_{name}_mean"] = probability.mean()
                 values[f"visibility_{name}_p10"] = np.quantile(probability, .1)
         records.append(values)
@@ -298,16 +307,22 @@ def run(args):
     device = device_for(opts.device)
     original = load(red, map_location="cpu", weights_only=True)
     replacement = load(args.ma_checkpoint, map_location="cpu", weights_only=True)
-    if original["kind"] != "red" or replacement.get("ma_ablation_arm") not in {"ma_only", "unet"}:
+    from .ma_native import ARCH
+    native = replacement.get("ma_arch") == ARCH
+    if original["kind"] != "red" or not (native or replacement.get("ma_ablation_arm") in {"ma_only", "unet"}):
         raise ValueError("Expected original red and dedicated MA checkpoints")
     metadata = json.loads((args.ma_checkpoint.parent/"run.json").read_text())
     if (metadata["config"]["annotations_sha256"] != digest(args.annotations)
             or metadata["config"]["development_sha256"] != digest(root/"development.csv")
             or metadata["training"]["sha256"] != digest(args.ma_checkpoint)):
         raise ValueError("Dedicated MA checkpoint provenance differs from this study")
-    canvas = replacement["canvas"]
+    canvas = original["canvas"] if native else replacement["canvas"]
     baseline = Specialist("red", original["arch"]).to(device)
-    candidate = build_model(replacement["ma_ablation_arm"]).to(device)
+    if native:
+        from .ma_native import MAUNet, infer_replacement
+        candidate = MAUNet().to(device)
+    else:
+        candidate = build_model(replacement["ma_ablation_arm"]).to(device)
     baseline.load_state_dict(original["state"])
     candidate.load_state_dict(replacement["state"])
     baseline.eval()
@@ -323,31 +338,42 @@ def run(args):
     def old(photo):
         return maps(baseline, original, photo)
 
-    def new(photo):
+    def new(photo, path=None, perturbation=None):
         probabilities = old(photo)
-        probabilities[0] = maps(candidate, replacement, photo)[0]
+        probabilities[0] = (infer_replacement(candidate, replacement, photo, device, opts.patch_batch,
+                                               path, perturbation)
+                            if native else maps(candidate, replacement, photo)[0])
         return probabilities
 
+    source_kwargs = {"source_predict": new} if native else {}
     grid = dict.fromkeys(LESIONS, [*np.linspace(.05, .95, 19), 1.01])
+    if native:
+        from .ma_metrics import CUTS
+        grid["ma"] = [float(v) for v in CUTS if np.isfinite(v)] + [1.01]
     predictors = {"original": old, "ma_replacement": new}
     thresholds = {}
     for name, predict in predictors.items():
-        counts = clean_counts(dev, predict, grid, canvas)
+        counts = clean_counts(dev, predict, grid, canvas,
+                              **(source_kwargs if name == "ma_replacement" else {}))
         thresholds[name] = {k: lesion_threshold(g.groupby("cut", as_index=False)[["hits", "fp"]].sum(), len(dev))
                             for k, g in counts.groupby("lesion")}
     # In the exploratory mode use a prespecified cutoff for all paired views.
     # No fitted tile probe or selection-derived detection threshold sees its scored patient.
     pair_thresholds = (dict.fromkeys(LESIONS, .5) if args.exploratory_existing
                        else thresholds["ma_replacement"])
-    dev_pairs = paired(dev, new, pair_thresholds, canvas, opts.seed, args.pair_cap)
+    if native:
+        pair_thresholds = dict(pair_thresholds, ma=thresholds["ma_replacement"]["ma"])
+    dev_pairs = paired(dev, new, pair_thresholds, canvas, opts.seed, args.pair_cap, **source_kwargs)
     probes = train_probes(dev_pairs)
+    if native and not args.lesions_only and ("ma", "learned_detectability") not in probes:
+        raise ValueError("Native MA produced too few retained and lost development pairs for an MA visibility probe")
     if ("haemorrhage", "learned_detectability") not in probes:
         raise ValueError("Development pairs need retained and lost haemorrhages from at least two patients")
 
     def extract(frame):
         photos = Photos(frame, canvas, opts.view_seed, "natural")
         global_scores, _ = collect(GlobalViews(photos, opts.size), opts)
-        table = global_scores.merge(regional_features(photos, new, probes), on="image",
+        table = global_scores.merge(regional_features(photos, new, probes, **source_kwargs), on="image",
                                    validate="one_to_one", sort=False)
         if companion_paths:
             companion_views = Photos(frame, opts.canvas, opts.view_seed, "natural")
@@ -378,9 +404,10 @@ def run(args):
     (out/"protocol.json").write_text(json.dumps(dict(
         primary="matched 90% coverage: regional_visibility minus local_evidence selective_risk",
         companion="missed referable rate; fixed calibration cutoffs also reported",
-        canvas=canvas, seed=opts.seed, pair_cap=args.pair_cap, bootstrap=args.bootstrap,
+        canvas=canvas, ma_arch=replacement.get("ma_arch"), seed=opts.seed, pair_cap=args.pair_cap, bootstrap=args.bootstrap,
         specialist_thresholds=thresholds, paired_thresholds=pair_thresholds, scope=scope,
         deferral_evaluated=not args.lesions_only,
+        regional_tile_rule="Prefer at least half field support; use nonempty tiles if none qualify; empty fields emit zero evidence without a probe prediction.",
         natural_provenance=(json.loads(args.fresh_natural.with_suffix(".provenance.json").read_text())
              if args.fresh_natural and args.fresh_natural.with_suffix(".provenance.json").is_file() else None),
         probe_evaluation=("leave-one-patient-out on specialist selection" if args.exploratory_existing
@@ -392,7 +419,8 @@ def run(args):
         model_bundle_sha256=digest(out/"frozen_models.joblib")), indent=2))
 
     clean = pd.concat([clean_counts(external_masks, pred, {k: [v] for k, v in thresholds[name].items()},
-                                   canvas).assign(model=name) for name, pred in predictors.items()])
+                                   canvas, **(source_kwargs if name == "ma_replacement" else {}))
+                       .assign(model=name) for name, pred in predictors.items()])
     clean.to_csv(out/"clean_by_image.csv", index=False)
     clean_totals = clean.groupby(["model", "lesion"], as_index=False).agg(
         annotated=("annotated", "sum"), detected=("hits", "sum"),
@@ -425,7 +453,7 @@ def run(args):
         del bright
 
     test_pairs = (dev_pairs if args.exploratory_existing else
-                  paired(external_masks, new, pair_thresholds, canvas, opts.seed, args.pair_cap))
+                  paired(external_masks, new, pair_thresholds, canvas, opts.seed, args.pair_cap, **source_kwargs))
     if not test_pairs.empty:
         wide = test_pairs.pivot(index=["image", "patient", "lesion", "component", "level"],
                                 columns="arm", values="retained").reset_index()
@@ -444,6 +472,10 @@ def run(args):
         return
 
     test = extract(external).sort_values("image").reset_index(drop=True)
+    support = test[["image", "regional_tile_status"]]
+    support.to_csv(out/"regional_tile_support.csv", index=False)
+    fallback_count = int((support.regional_tile_status != "standard").sum())
+    print(f"Regional tile coverage fallback: {fallback_count}/{len(support)} images", flush=True)
     risks = {name: checkers[name].predict_proba(test[cols])[:, 1] for name, cols in arms.items()}
     results = pd.DataFrame(compare(test, risks, cutoffs, .9, args.bootstrap, opts.seed))
     filename = "exploratory_deferral.csv" if args.exploratory_existing else "external_deferral.csv"

@@ -27,7 +27,7 @@ def add_regional_terms(table):
     return table, terms
 
 
-def grading_report(arms, count, seed):
+def grading_report(arms, count, seed, *, baselines=None):
     from .evaluation import classifier_summary
 
     results, contrasts = [], []
@@ -50,7 +50,8 @@ def grading_report(arms, count, seed):
         for k in arms:
             if k == "global":
                 continue
-            baseline = "global" if k == "global_fusion_control" else "global_fusion_control"
+            baseline = (baselines[k] if baselines is not None and k in baselines
+                        else "global" if k == "global_fusion_control" else "global_fusion_control")
             delta = np.asarray(samples[k]) - np.asarray(samples[baseline])
             for j, m in enumerate(GRADE_METRICS):
                 valid = delta[:, j][np.isfinite(delta[:, j])]

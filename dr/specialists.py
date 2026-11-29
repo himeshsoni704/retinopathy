@@ -127,9 +127,10 @@ def tensor(image):
 
 
 class TrainingPatches(torch.utils.data.Dataset):
-    def __init__(self, rows, kind, canvas, patch, count, seed):
+    def __init__(self, rows, kind, canvas, patch, count, seed, hard_negatives=None):
         self.rows, self.kind, self.canvas, self.patch = rows, kind, canvas, patch
         self.count, self.seed, self.epoch = count, seed, 0
+        self.hard_negatives = hard_negatives
 
     def __len__(self):
         return len(self.rows)*self.count
@@ -141,8 +142,13 @@ class TrainingPatches(torch.utils.data.Dataset):
         p = self.patch
         # Alternate random context with class-balanced positive sampling.
         available = np.flatnonzero(mask.any(axis=(1,2)))
-        if index%2==0 and len(available):
-            ys,xs = np.where(mask[rng.choice(available)])
+        if self.hard_negatives is not None and index % 4 == 1 and self.hard_negatives.get(row.image):
+            patches = self.hard_negatives[row.image]
+            x, y = patches[rng.integers(len(patches))]
+        elif len(available) and (index % 2 == 0 or
+                                 (self.hard_negatives is not None and index % 4 == 3)):
+            channel = 0 if self.hard_negatives is not None and 0 in available else rng.choice(available)
+            ys,xs = np.where(mask[channel])
             i = rng.integers(len(ys))
             x,y = np.clip([xs[i]-rng.integers(p),ys[i]-rng.integers(p)],0,self.canvas-p)
         else:
@@ -219,7 +225,8 @@ def validate(model, rows, kind, args, patch, device):
 def train_candidate(rows, kind, arch, policy, args, out):
     torch.manual_seed(args.seed)
     patch = args.vessel_patch if kind in ("vessel","beading") else args.patch
-    train = TrainingPatches(rows[rows.split=="train"],kind,args.canvas,patch,args.patches_per_eye,args.seed)
+    train = TrainingPatches(rows[rows.split=="train"],kind,args.canvas,patch,args.patches_per_eye,args.seed,
+                            getattr(args, "hard_negatives", None))
     device = device_for(args.device)
     model = Specialist(kind,arch,not args.scratch,policy,args.last).to(device)
     opt = torch.optim.AdamW((p for p in model.parameters() if p.requires_grad),lr=.0003)

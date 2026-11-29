@@ -91,8 +91,10 @@ def evaluate(rows, model, ck, opts, args, device):
             hits = matched_components(maps[channel], mask, args.threshold)
             predictions = ndimage.label(maps[channel] >= args.threshold)[1]
             tested = 0
-            for index in rng.permutation(np.arange(1, count + 1)):
-                if tested >= args.lesions_per_image:
+            candidates = sorted(hits) if args.all_clean_detected else rng.permutation(
+                np.arange(1, count + 1))
+            for index in candidates:
+                if not args.all_clean_detected and tested >= args.lesions_per_image:
                     break
                 points = np.argwhere(labels == index)
                 y, x = (int(v) for v in points[((points - points.mean(axis=0)) ** 2).sum(axis=1).argmin()])
@@ -129,7 +131,10 @@ def main():
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cuda")
     parser.add_argument("--levels", nargs="+", type=int, choices=range(1, 6), default=[2, 5])
     parser.add_argument("--radius", type=int, default=32, help="Blur disk radius in specialist canvas pixels")
-    parser.add_argument("--lesions-per-image", type=int, default=3, help="Cap per image and lesion type")
+    sampling = parser.add_mutually_exclusive_group()
+    sampling.add_argument("--lesions-per-image", type=int, default=3, help="Cap per image and lesion type")
+    sampling.add_argument("--all-clean-detected", action="store_true",
+                          help="Try every clean-detected lesion, with no per-image cap")
     parser.add_argument("--threshold", type=float, default=.5)
     parser.add_argument("--bootstrap", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=11)

@@ -218,3 +218,9 @@ The optional [specialist workflow](docs/BIOMARKERS.md) trains independent mask-s
 CNNs, compares global CNN/ViT/RETFound graders, calibrates fusion, and refits the
 logistic error checker. Run `python run_biomarkers.py --help` for the study CLI or
 `python smoke_biomarkers.py --out runs/biomarker-smoke` for a synthetic CPU check.
+
+### Shared biomarker grader
+
+The [shared biomarker grading study](docs/SHARED_BIOMARKER.md) compares one
+native-patch biomarker network with the frozen whole-retina grader and a
+matched global-only fusion control.

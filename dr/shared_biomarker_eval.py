@@ -87,7 +87,7 @@ def grader_outputs(rows, checkpoint, opts, device):
     return softmax(np.concatenate(grades),axis=1),expit(np.concatenate(referable)),np.concatenate(pooled)
 
 
-def native_lesion_counts(score, mask_path, size, box):
+def native_lesion_counts(score, mask_path, size, box, *, cuts=CUTS):
     """Count every annotated lesion on the original grid, including beyond the crop."""
     width, height = size
     left, top, right, bottom = box
@@ -103,10 +103,10 @@ def native_lesion_counts(score, mask_path, size, box):
     cropped = target[top:bottom,left:right]
     outside = int(target.sum())-int(cropped.sum())
     if not outside:
-        return component_counts(score,cropped,CUTS), outside
+        return component_counts(score,cropped,cuts), outside
     full_score = np.zeros((height,width),dtype=score.dtype)
     full_score[top:bottom,left:right] = score
-    return component_counts(full_score,target,CUTS), outside
+    return component_counts(full_score,target,cuts), outside
 
 
 def lesion_counts(model, data, args, device, role, crop_audit):

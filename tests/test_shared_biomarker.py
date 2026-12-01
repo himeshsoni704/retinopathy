@@ -12,6 +12,7 @@ import pandas as pd
 from PIL import Image
 import torch
 
+from dr.biomarker_dev_diagnostics import diagnose
 from dr.biomarker_lesion_recovery import recover
 from dr.networks import build
 from dr.shared_biomarker import BRANCH_WIDTH, CHANNELS, SharedBiomarker, segmentation_loss
@@ -101,6 +102,10 @@ class SharedBiomarkerTests(unittest.TestCase):
                 main()
                 recover(out,"cpu")
                 recover(out,"cpu")
+                diagnose(out,root/"diagnostics","cpu")
+            self.assertTrue((root/"diagnostics"/"ma.png").is_file())
+            curves = pd.read_csv(root/"diagnostics"/"development_froc.csv")
+            self.assertEqual(set(curves.images),{2})
             self.assertTrue((out/"reports"/"lesion-recovery"/"complete.json").is_file())
             grades = pd.read_csv(out/"reports"/"grading.csv")
             self.assertEqual(len(grades),4)

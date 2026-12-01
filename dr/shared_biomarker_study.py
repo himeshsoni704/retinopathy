@@ -16,6 +16,7 @@ from .ma_native import native_photo
 from .prepare_independent import EYE
 from .runtime import Profile, environment, precision
 from .shared_biomarker import CHANNELS, GradingHead
+from .biomarker_unet import ARCHITECTURES
 from .shared_biomarker_data import annotations
 from .shared_biomarker_eval import grader_outputs, grading_report, lesion_reports, native_outputs
 from .shared_biomarker_train import atomic_save, restore, scores, train_head, train_segmenter
@@ -100,6 +101,15 @@ def main():
     p.add_argument("--extra-grading",action="append",type=Path,default=[],
                    help="Standard grade manifest. Only its train rows are used.")
     p.add_argument("--lesion-test",type=Path)
+    p.add_argument("--architecture",choices=ARCHITECTURES,default="shared")
+    p.add_argument("--pretrained",action="store_true")
+    p.add_argument("--encoder-lr",type=float,default=3e-5)
+    p.add_argument("--decoder-lr",type=float,default=3e-4)
+    p.add_argument("--no-detail",action="store_true")
+    p.add_argument("--save-epochs",type=int,default=0,help="Archive model every N epochs; 0 keeps best/latest only")
+    p.add_argument("--selection-metric",choices=("lesion_froc","patch_ap"),default="lesion_froc")
+    p.add_argument("--matching",choices=("max_cardinality_v2","legacy_greedy"),default="max_cardinality_v2")
+    p.add_argument("--pooling",choices=("spatial_v2","legacy"),default="spatial_v2")
     p.add_argument("--cohort",choices=("historical","external"),default="historical")
     p.add_argument("--device",default="auto")
     p.add_argument("--precision",choices=("auto","fp16","bf16","fp32"),default="auto")
@@ -111,7 +121,8 @@ def main():
     args = p.parse_args()
     if (args.patch < 32 or args.patch % 4 or not 0 <= args.stride <= args.patch or
         min(args.patches,args.batch,args.tile_batch,args.seg_epochs,args.head_epochs,args.patience,args.bootstrap)<1
-        or args.workers < 0):
+        or args.workers < 0 or args.save_epochs < 0
+        or not np.isfinite([args.encoder_lr,args.decoder_lr]).all() or min(args.encoder_lr,args.decoder_lr)<=0):
         p.error("Invalid patch or counts")
     args.out = args.out.resolve()
     device = device_for(args.device)
@@ -162,7 +173,7 @@ def main():
         sources.append(args.lesion_test)
     config = {k:v for k,v in vars(args).items() if k!="out"}
     signature = dict(config=config, files={str(x.resolve()):digest(x) for x in sources},
-                     code={x.name:digest(x) for x in sorted(Path(__file__).parent.glob("shared_biomarker*.py"))},
+                     code={x.name:digest(x) for x in sorted(Path(__file__).parent.glob("*.py"))},
                      segmentation=records_hash(seg,CHANNELS), grades=records_hash(prior),
                      test_images=records_hash(test),
                      lesion_test=records_hash(test_masks,CHANNELS) if test_masks is not None else None,
@@ -179,7 +190,7 @@ def main():
         raise ValueError("Locked segmenter changed")
     model = restore(segment/"best.pt",torch.device("cpu"))
     cache = stage(args.out,"features")
-    hashes = dict(segmenter=seg_info["sha256"],grader=digest(grader))
+    hashes = dict(segmenter=seg_info["sha256"],grader=digest(grader),pooling=args.pooling)
     fit = pd.concat([development[development.split.isin(args.fit_splits)],*fit_extra],ignore_index=True)
     groups = {"fit":fit,"select":development[development.split=="policy"],
               "calibration":development[development.split=="cal"],"test":test}
@@ -218,10 +229,10 @@ def main():
     standalone = frozen/"biomarker_grader.pt"
     if not standalone.exists():
         head = torch.load(frozen/"biomarker_only"/"locked.pt",map_location="cpu",weights_only=True)
-        atomic_save(dict(segmenter=model.state_dict(), head=head["model"], temperatures=head["temperatures"],
+        atomic_save(dict(segmenter=model.state_dict(), architecture=args.architecture, detail=not args.no_detail, head=head["model"], temperatures=head["temperatures"],
                          center=torch.from_numpy(normalizers["bio"][0]),
                          scale=torch.from_numpy(normalizers["bio"][1]), global_width=raw.shape[1],
-                         options={k:getattr(args,k) for k in ("green","patch","stride","tile_batch")}),
+                         options={k:getattr(args,k) for k in ("green","patch","stride","tile_batch","pooling")}),
                     standalone)
     final_data=features(groups["test"],grader,model,opts,args,cache/"test",hashes)
     outputs["frozen_grader"]=(final_data["global_grade"],final_data["global_ref"])

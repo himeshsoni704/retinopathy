@@ -10,7 +10,8 @@ from torch.utils.data import DataLoader, TensorDataset
 
 from .epoch_resume import load_epoch, save_epoch
 from .runtime import autocast
-from .shared_biomarker import CHANNELS, GradingHead, SharedBiomarker, segmentation_loss
+from .shared_biomarker import CHANNELS, GradingHead, segmentation_loss
+from .biomarker_unet import build_segmenter
 from .shared_biomarker_data import SegmentationPatches
 from .training import temperature
 
@@ -23,7 +24,8 @@ def atomic_save(value, path):
 
 def restore(path, device):
     checkpoint = torch.load(path, map_location="cpu", weights_only=True)
-    model = SharedBiomarker()
+    model = build_segmenter(checkpoint.get("architecture","shared"),
+                            detail=checkpoint.get("detail",True))
     model.load_state_dict(checkpoint["model"])
     return model.to(device).eval()
 
@@ -36,20 +38,20 @@ def histogram_ap(hist):
 
 
 def validation(model, loader, device):
-    hist = np.zeros((len(CHANNELS), 2, 256), dtype=np.int64)
+    hist = np.zeros((len(CHANNELS), 2, 65536), dtype=np.int64)
     with torch.inference_mode():
         for rgb, green, masks, known in loader:
             _, output = model(rgb.to(device), green.to(device))
             if not torch.isfinite(output).all():
                 raise FloatingPointError("Nonfinite mask logits in validation")
             probability = output.sigmoid().cpu().numpy()
-            bins = (probability*256).astype(int).clip(0, 255)
+            bins = (probability*65536).astype(int).clip(0, 65535)
             for k in range(len(CHANNELS)):
                 take = known[:, k].numpy()
                 selected = bins[take, k]
                 target = masks[take, k].numpy().astype(bool)
-                hist[k, 0] += np.bincount(selected[target], minlength=256)
-                hist[k, 1] += np.bincount(selected[~target], minlength=256)
+                hist[k, 0] += np.bincount(selected[target], minlength=65536)
+                hist[k, 1] += np.bincount(selected[~target], minlength=65536)
     scores = [histogram_ap(h) for h in hist]
     if not np.isfinite(scores).all():
         missing = [k for k, score in zip(CHANNELS, scores) if not np.isfinite(score)]
@@ -58,18 +60,21 @@ def validation(model, loader, device):
 
 
 def sanity(model, dataset, device, seed):
-    """Require aligned positives and a finite gradient through every supervised branch."""
+    """Require registered known masks and finite gradients through supervised heads."""
     eye_order = np.random.default_rng(seed).permutation(len(dataset.rows))
     indices = [eye*dataset.count+i for eye in eye_order for i in range(dataset.count)]
     found = {}
+    required = {k for k,name in enumerate(CHANNELS) if any(getattr(row,name) for row in dataset.rows)}
+    was_training = model.training
+    model.eval()
     for i in indices:
         row = dataset[int(i)]
-        for k in torch.where(row[2].flatten(1).any(1) & row[3])[0].tolist():
+        for k in torch.where(row[3])[0].tolist():
             found.setdefault(k, row)
-        if len(found) == len(CHANNELS):
+        if set(found) == required:
             break
-    if len(found) != len(CHANNELS):
-        raise ValueError(f"Missing positives in training for {set(CHANNELS)-{CHANNELS[k] for k in found}}")
+    if not found or set(found) != required:
+        raise ValueError("No registered training samples for one or more supervised heads")
     model.zero_grad(set_to_none=True)
     for k, (rgb, green, target, known) in found.items():
         _, logits = model(rgb[None].to(device), green[None].to(device))
@@ -80,6 +85,7 @@ def sanity(model, dataset, device, seed):
         if gradient is None or not torch.isfinite(gradient).all() or gradient.abs().sum() <= 0:
             raise FloatingPointError(f"Invalid gradient for {CHANNELS[k]}")
     model.zero_grad(set_to_none=True)
+    model.train(was_training)
 
 
 def epoch_training(args, model, opt, scaler, device, out, epochs, step, validate):
@@ -104,9 +110,12 @@ def epoch_training(args, model, opt, scaler, device, out, epochs, step, validate
                 raise ValueError("Validation metric is nonfinite")
             if score > best + 1e-6:
                 best, stale = score, 0
-                atomic_save(dict(model=model.state_dict(), epoch=epoch+1), out/"best.pt")
+                atomic_save(checkpoint_payload(model,epoch+1), out/"best.pt")
             else:
                 stale += 1
+            save_every = getattr(args,"save_epochs",0)
+            if hasattr(model,"architecture") and save_every and (epoch+1)%save_every == 0:
+                atomic_save(checkpoint_payload(model,epoch+1),out/f"epoch-{epoch+1:04d}.pt")
             row = dict(epoch=epoch+1, loss=loss, selection_score=score, **metrics)
             history.append(row)
             save_epoch(model, opt, scaler, device, dict(history=history, best=best, stale=stale))
@@ -134,15 +143,53 @@ def update(model, opt, scaler, loss, precision):
     scaler.update()
 
 
+
+def checkpoint_payload(model, epoch):
+    result = dict(model=model.state_dict(), epoch=epoch)
+    if hasattr(model,"architecture"):
+        result.update(architecture=model.architecture, detail=model.detail_enabled)
+    return result
+
+
+@torch.inference_mode()
+def whole_image_validation(model, rows, args, device):
+    from .shared_biomarker_eval import lesion_counts
+    from .ma_metrics import DENSE_CUTS, BUDGETS, operating_indices
+    records = lesion_counts(model,rows,args,device,"selection",[],cuts=DENSE_CUTS)
+    metrics = {}
+    for kind in CHANNELS[:4]:
+        values = [c for _,_,k,c in records if k==kind]
+        if not values:
+            continue
+        total = np.stack(values).sum(0)
+        if not total[0,2]:
+            continue
+        indices = operating_indices(total,len(values),DENSE_CUTS)
+        for budget,index in zip(BUDGETS,indices):
+            metrics[f"froc_{kind}_{budget:g}"] = float(total[index,0]/total[index,2])
+    if not metrics:
+        raise ValueError("Whole-image selection needs annotated lesions in select patients")
+    return float(np.mean(list(metrics.values()))), metrics
+
+
 def train_segmenter(args, rows, device, out, mode):
     torch.manual_seed(args.seed)
     common = (args.patch, args.patches, args.seed, args.green)
     train = SegmentationPatches(rows[rows.split == "train"], *common, augment=True)
     select = SegmentationPatches(rows[rows.split == "select"], *common, augment=False)
-    model = SharedBiomarker().to(device)
+    model = build_segmenter(getattr(args,"architecture","shared"),
+                            pretrained=getattr(args,"pretrained",False) and not (out/"latest.pt").is_file(),
+                            detail=not getattr(args,"no_detail",False)).to(device)
     if not (out/"latest.pt").is_file():
         sanity(model, train, device, args.seed)
-    opt = torch.optim.AdamW(model.parameters(), lr=3e-4, weight_decay=.001)
+    decoder_lr = getattr(args,"decoder_lr",3e-4)
+    parameters = model.parameters()
+    if hasattr(model,"backbone"):
+        encoder = list(model.backbone.stem.parameters()) + list(model.backbone.stages.parameters())
+        encoder_ids = {id(parameter) for parameter in encoder}
+        parameters = [dict(params=encoder,lr=getattr(args,"encoder_lr",3e-5)),
+                      dict(params=[parameter for parameter in model.parameters() if id(parameter) not in encoder_ids],lr=decoder_lr)]
+    opt = torch.optim.AdamW(parameters, lr=decoder_lr, weight_decay=.001)
     scaler = torch.amp.GradScaler("cuda", enabled=mode=="fp16")
     train_loader = DataLoader(train,batch_size=args.batch,shuffle=False,num_workers=args.workers,
                               pin_memory=device.type=="cuda")
@@ -160,6 +207,8 @@ def train_segmenter(args, rows, device, out, mode):
         return total/len(train)
 
     def validate():
+        if getattr(args,"selection_metric","patch_ap")=="lesion_froc":
+            return whole_image_validation(model, rows[rows.split=="select"], args, device)
         ap = validation(model, select_loader, device)
         return float(np.mean(ap)), {f"patch_ap_{k}": float(v) for k, v in zip(CHANNELS, ap)}
 

@@ -67,7 +67,8 @@ def diagnose(run, output, device_name):
             if not mask_path:
                 continue
             score = maps[k]
-            values,outside = native_lesion_counts(score,mask_path,size,box,cuts=DIAGNOSTIC_CUTS)
+            values,outside = native_lesion_counts(score,mask_path,size,box,cuts=DIAGNOSTIC_CUTS,
+                                                 matching=getattr(options,"matching","legacy_greedy"))
             counts[kind].append(values)
             mask = np.zeros(field.shape,bool)
             if mask_path != "-":
@@ -98,6 +99,7 @@ def diagnose(run, output, device_name):
                       ("development_score_quantiles",quantiles)):
         pd.DataFrame(data).to_csv(output/f"{name}.csv",index=False)
     atomic_json(output/"complete.json",dict(role="selection",segmenter_sha256=locked["sha256"],
+                                            matching=getattr(options,"matching","legacy_greedy"),
                                             development=provenance["segmentation"]))
     print(f"Development diagnostics: {output}",flush=True)
 

@@ -31,27 +31,59 @@ class SCSE(nn.Module):
         return torch.maximum(x*self.channel(x), x*self.spatial(x))
 
 
-class MAUNet(nn.Module):
-    def __init__(self, pretrained=False):
+class SkipGate(nn.Module):
+    """Additive gate on an encoder skip, conditioned on the decoder context."""
+    def __init__(self, skip_channels, context_channels):
         super().__init__()
+        width = max(8, skip_channels // 2)
+        self.skip = nn.Conv2d(skip_channels, width, 1, bias=False)
+        self.context = nn.Conv2d(context_channels, width, 1, bias=False)
+        self.score = nn.Conv2d(width, 1, 1)
+
+    def forward(self, skip, context):
+        return skip * torch.sigmoid(self.score(F.relu(self.skip(skip) + self.context(context))))
+
+
+class MAUNet(nn.Module):
+    def __init__(self, pretrained=False, attention="scse", detail=True):
+        super().__init__()
+        if attention not in ("plain", "scse", "gated"):
+            raise ValueError(f"Unknown attention: {attention}")
+        self.use_detail = detail
         net = resnet34(weights=ResNet34_Weights.DEFAULT if pretrained else None)
         self.stem = nn.Sequential(net.conv1, net.bn1, net.relu)
         self.stages = nn.ModuleList([nn.Sequential(net.maxpool, net.layer1),
                                      net.layer2, net.layer3, net.layer4])
         self.detail = block(3, 16)
         self.bridge = nn.Conv2d(512, 128, 1)
-        self.decode = nn.ModuleList(nn.Sequential(block(cin, cout), block(cout, cout), SCSE(cout))
+        self.decode = nn.ModuleList(nn.Sequential(block(cin, cout), block(cout, cout))
                                     for cin, cout in ((384, 128), (256, 96), (160, 64), (128, 32), (48, 24)))
         self.out = nn.Conv2d(24, 1, 1)
+        # Optional modules must not change the initial shared convolution weights.
+        with torch.random.fork_rng(devices=[]):
+            for layer, width in zip(self.decode, (128, 96, 64, 32, 24)):
+                layer.append(SCSE(width) if attention == "scse" else nn.Identity())
+            self.skip_gates = nn.ModuleList(
+                SkipGate(skip, context) if attention == "gated" else nn.Identity()
+                for skip, context in ((256,128), (128,128), (64,96), (64,64)))
+        self.attention = attention
 
-    def forward(self, x):
-        skips = [self.detail(x), self.stem(x)]
+    def forward_features(self, x):
+        detail = self.detail(x)
+        skips = [detail if self.use_detail else torch.zeros_like(detail), self.stem(x)]
         for stage in self.stages:
             skips.append(stage(skips[-1]))
         h = self.bridge(skips.pop())
-        for skip, layer in zip(reversed(skips), self.decode):
+        for i, (skip, layer) in enumerate(zip(reversed(skips), self.decode)):
             h = F.interpolate(h, size=skip.shape[-2:], mode="bilinear", align_corners=False)
+            # The last, full-resolution detail skip is deliberately never gated.
+            if self.attention == "gated" and i < len(self.skip_gates):
+                skip = self.skip_gates[i](skip, h)
             h = layer(torch.cat((h, skip), dim=1))
+        return h
+
+    def forward(self, x):
+        h = self.forward_features(x)
         return self.out(h)
 
 

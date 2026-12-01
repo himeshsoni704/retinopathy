@@ -1,18 +1,35 @@
 """Native-grid MA evaluation. Checkpoint and threshold selection use development only."""
 import numpy as np
 from scipy import ndimage
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import maximum_bipartite_matching
+
+MATCHING_RULES = ("legacy_greedy", "max_cardinality_v2")
 
 BUDGETS = (.5, 1, 2, 4, 8)
 CUTS = np.unique(np.r_[np.geomspace(.0001, .05, 13), np.linspace(.05, .95, 37),
                        [.975, .99, .995, .999, 1., np.inf]])
 DEV_CUTS = CUTS[::4]
 DEV_CUTS = np.unique(np.r_[DEV_CUTS, .5, np.inf])
+DENSE_CUTS = np.unique(np.r_[CUTS, np.arange(.85,.999,.005), .9995,.9999,.99999])
 
 
-def _matches(pred, y, x, truths):
+def _matches(pred, y, x, truths, matching="legacy_greedy"):
+    if matching not in MATCHING_RULES:
+        raise ValueError(f"Unknown matching rule: {matching}")
     positive = pred[y, x] > 0
     pairs, areas = np.unique(np.column_stack((pred[y[positive], x[positive]], truths[positive])),
                              axis=0, return_counts=True)
+    if matching == "max_cardinality_v2":
+        if not len(pairs):
+            return set()
+        # Compact the graph: never allocate by the image's largest component ID.
+        _, left = np.unique(pairs[:,0], return_inverse=True)
+        right_ids, right = np.unique(pairs[:,1], return_inverse=True)
+        graph = csr_matrix((np.ones(len(left),np.int8),(left,right)),
+                           shape=(int(left.max())+1,len(right_ids)))
+        assigned = maximum_bipartite_matching(graph, perm_type="column")
+        return set(right_ids[assigned[assigned>=0]].tolist())
     used, found = set(), set()
     for i in np.argsort(-areas, kind="stable"):
         a, b = pairs[i]
@@ -22,17 +39,21 @@ def _matches(pred, y, x, truths):
     return found
 
 
-def matched_ids(score, target, cut):
+def matched_ids(score, target, cut, *, matching="legacy_greedy"):
     labels, _ = ndimage.label(target)
     if np.isinf(cut):
         return set()
     y, x = np.nonzero(target)
     pred, _ = ndimage.label(score >= cut)
-    return _matches(pred, y, x, labels[y, x])
+    return _matches(pred, y, x, labels[y, x], matching)
 
 
-def component_counts(score, target, cuts):
-    """Overlap-based one-to-one matching, largest overlap first, 4-connectivity."""
+def component_counts(score, target, cuts, *, matching="legacy_greedy"):
+    """Overlap-based one-to-one matching; explicit version, 4-connectivity."""
+    if matching not in MATCHING_RULES:
+        raise ValueError(f"Unknown matching rule: {matching}")
+    if score.shape != target.shape or not np.isfinite(score).all():
+        raise ValueError("Expected registered finite lesion scores")
     labels, n = ndimage.label(target)
     y, x = np.nonzero(target)
     truths = labels[y, x]
@@ -42,7 +63,7 @@ def component_counts(score, target, cuts):
             rows.append((0, 0, n))
             continue
         pred, count = ndimage.label(score >= cut)
-        found = _matches(pred, y, x, truths)
+        found = _matches(pred, y, x, truths, matching)
         rows.append((len(found), count-len(found), n))
     return np.asarray(rows, dtype=np.int64)
 

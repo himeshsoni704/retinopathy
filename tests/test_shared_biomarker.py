@@ -12,9 +12,10 @@ import pandas as pd
 from PIL import Image
 import torch
 
+from dr.biomarker_lesion_recovery import recover
 from dr.networks import build
 from dr.shared_biomarker import BRANCH_WIDTH, CHANNELS, SharedBiomarker, segmentation_loss
-from dr.shared_biomarker_eval import predict
+from dr.shared_biomarker_eval import native_lesion_counts, predict
 from dr.shared_biomarker_study import main
 from dr.training import digest
 
@@ -40,6 +41,21 @@ class SharedBiomarkerTests(unittest.TestCase):
         segmentation_loss(logits, targets, torch.tensor([[True,False]])).backward()
         self.assertGreater(float(logits.grad[:,0].abs().sum()),0)
         self.assertEqual(float(logits.grad[:,1].abs().sum()),0)
+
+    def test_lesion_outside_crop_remains_in_denominator(self):
+        with TemporaryDirectory() as tmp:
+            mask_path = Path(tmp)/"mask.png"
+            mask = np.zeros((12,15),np.uint8)
+            mask[0,0] = 255
+            mask[6,8] = 255
+            Image.fromarray(mask).save(mask_path)
+            score = np.zeros((6,8),np.float32)
+            score[3,4] = .9
+            counts, outside = native_lesion_counts(score,mask_path,(15,12),(4,3,12,9))
+            self.assertEqual(outside,1)
+            np.testing.assert_equal(counts[0],[1,0,2])
+            with self.assertRaisesRegex(ValueError,"Mask geometry"):
+                native_lesion_counts(score,mask_path,(14,12),(4,3,12,9))
 
     def test_study_resume_and_standalone_prediction(self):
         with TemporaryDirectory() as tmp:
@@ -83,6 +99,9 @@ class SharedBiomarkerTests(unittest.TestCase):
             with patch.object(sys,"argv",args), contextlib.redirect_stdout(io.StringIO()):
                 main()
                 main()
+                recover(out,"cpu")
+                recover(out,"cpu")
+            self.assertTrue((out/"reports"/"lesion-recovery"/"complete.json").is_file())
             grades = pd.read_csv(out/"reports"/"grading.csv")
             self.assertEqual(len(grades),4)
             self.assertEqual(set(grades.evaluable),{5})

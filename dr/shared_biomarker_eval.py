@@ -1,6 +1,7 @@
 """Frozen grader and native biomarker inference on registered cohorts."""
 import numpy as np
 import pandas as pd
+from PIL import Image
 import torch
 from scipy.special import expit, softmax
 from sklearn.metrics import cohen_kappa_score, roc_auc_score
@@ -14,7 +15,7 @@ from .ma_metrics import BUDGETS, CUTS, bootstrap_locked, component_counts, opera
 from .ma_native import native_photo, pad_array, positions
 from .networks import restore
 from .shared_biomarker import CHANNELS, EMBEDDING_DIM, GradingHead, SharedBiomarker
-from .shared_biomarker_data import green_plane, registered_masks, tensor
+from .shared_biomarker_data import green_plane, tensor
 from .training import device_for, loader
 
 
@@ -86,20 +87,49 @@ def grader_outputs(rows, checkpoint, opts, device):
     return softmax(np.concatenate(grades),axis=1),expit(np.concatenate(referable)),np.concatenate(pooled)
 
 
-def lesion_counts(model, data, args, device):
+def native_lesion_counts(score, mask_path, size, box):
+    """Count every annotated lesion on the original grid, including beyond the crop."""
+    width, height = size
+    left, top, right, bottom = box
+    if score.shape != (bottom-top, right-left):
+        raise ValueError("Lesion prediction shape does not match the retinal crop")
+    if mask_path == "-":
+        target = np.zeros((height,width),dtype=bool)
+    else:
+        with Image.open(mask_path) as source:
+            if source.size != size:
+                raise ValueError(f"Mask geometry does not match the original image: {mask_path}")
+            target = np.asarray(source.convert("L")) > 0
+    cropped = target[top:bottom,left:right]
+    outside = int(target.sum())-int(cropped.sum())
+    if not outside:
+        return component_counts(score,cropped,CUTS), outside
+    full_score = np.zeros((height,width),dtype=score.dtype)
+    full_score[top:bottom,left:right] = score
+    return component_counts(full_score,target,CUTS), outside
+
+
+def lesion_counts(model, data, args, device, role, crop_audit):
     records = []
     for row in data.itertuples(index=False):
-        image, masks, known = registered_masks(row.path,tuple(getattr(row,k) for k in CHANNELS))
+        masks = [getattr(row,k) for k in CHANNELS[:4]]
+        if not any(masks):
+            continue
+        image, size, box = native_photo(row.path)
         _, maps = native_outputs(model,image,args,device,masks=True)
-        for k, channel in enumerate(CHANNELS[:4]):
-            if known[k]:
-                records.append((str(row.patient),str(row.image),channel,component_counts(maps[k],masks[k],CUTS)))
+        for k, (channel,mask) in enumerate(zip(CHANNELS,masks)):
+            if mask:
+                counts, outside = native_lesion_counts(maps[k],mask,size,box)
+                records.append((str(row.patient),str(row.image),channel,counts))
+                crop_audit.append(dict(role=role,patient=row.patient,image=row.image,lesion=channel,
+                                       annotated_pixels_outside_crop=outside))
         print(f"Lesion masks: {row.image}", flush=True)
     return records
 
 
 def lesion_reports(model, select, external, args, device, out):
-    val = lesion_counts(model,select,args,device)
+    crop_audit = []
+    val = lesion_counts(model,select,args,device,"selection",crop_audit)
     locked = {}
     for channel in CHANNELS[:4]:
         take = [counts for _,_,kind,counts in val if kind == channel]
@@ -108,7 +138,8 @@ def lesion_reports(model, select, external, args, device, out):
     # Record choices before running inference on the external mask cohort.
     pd.DataFrame([dict(lesion=k,fp_budget=b,threshold=CUTS[i]) for k,idx in locked.items()
                   for b,i in zip(BUDGETS,idx,strict=True)]).to_csv(out/"lesion_thresholds.csv",index=False)
-    rows = lesion_counts(model,external,args,device)
+    rows = lesion_counts(model,external,args,device,"evaluation",crop_audit)
+    pd.DataFrame(crop_audit).to_csv(out/"lesion_crop_audit.csv",index=False)
     curves, points, details = [],[],[]
     for channel, idx in locked.items():
         group = [(patient,image,value) for patient,image,kind,value in rows if kind==channel]

@@ -70,3 +70,19 @@ histories log each epoch. The standalone blinded prediction entry point is
 python -m dr.shared_biomarker_eval --checkpoint "$RUN_DIR/heads/biomarker_grader.pt" \
   --image /path/to/fundus.jpg --device cuda
 ```
+
+### Recover an interrupted lesion evaluation
+
+A study that stopped during lesion scoring can finish from the locked
+segmenter, annotation manifests and saved run configuration. This command
+keeps grading reports and checkpoints intact.
+
+```bash
+python -m dr.biomarker_lesion_recovery --run runs/shared-biomarker-s11 --device cuda
+```
+
+The output goes to `reports/lesion-recovery/`. It retains every annotated
+component on the original image grid and assigns zero probability outside
+the crop computed from the photograph. The crop audit lists annotated
+pixels outside that crop. The evaluator rejects masks with mismatched
+native dimensions.

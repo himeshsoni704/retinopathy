@@ -109,7 +109,7 @@ def native_lesion_counts(score, mask_path, size, box, *, cuts=CUTS):
     return component_counts(full_score,target,cuts), outside
 
 
-def lesion_counts(model, data, args, device, role, crop_audit):
+def lesion_counts(model, data, args, device, role, crop_audit, cuts=CUTS):
     records = []
     for row in data.itertuples(index=False):
         masks = [getattr(row,k) for k in CHANNELS[:4]]
@@ -119,7 +119,7 @@ def lesion_counts(model, data, args, device, role, crop_audit):
         _, maps = native_outputs(model,image,args,device,masks=True)
         for k, (channel,mask) in enumerate(zip(CHANNELS,masks)):
             if mask:
-                counts, outside = native_lesion_counts(maps[k],mask,size,box)
+                counts, outside = native_lesion_counts(maps[k],mask,size,box,cuts=cuts)
                 records.append((str(row.patient),str(row.image),channel,counts))
                 crop_audit.append(dict(role=role,patient=row.patient,image=row.image,lesion=channel,
                                        annotated_pixels_outside_crop=outside))
@@ -127,18 +127,18 @@ def lesion_counts(model, data, args, device, role, crop_audit):
     return records
 
 
-def lesion_reports(model, select, external, args, device, out):
+def lesion_reports(model, select, external, args, device, out, cuts=CUTS):
     crop_audit = []
-    val = lesion_counts(model,select,args,device,"selection",crop_audit)
+    val = lesion_counts(model,select,args,device,"selection",crop_audit,cuts)
     locked = {}
     for channel in CHANNELS[:4]:
         take = [counts for _,_,kind,counts in val if kind == channel]
         if take and np.stack(take).sum(0)[0,2] > 0:
-            locked[channel] = operating_indices(np.stack(take).sum(0),len(take),CUTS)
+            locked[channel] = operating_indices(np.stack(take).sum(0),len(take),cuts)
     # Record choices before running inference on the external mask cohort.
-    pd.DataFrame([dict(lesion=k,fp_budget=b,threshold=CUTS[i]) for k,idx in locked.items()
+    pd.DataFrame([dict(lesion=k,fp_budget=b,threshold=cuts[i]) for k,idx in locked.items()
                   for b,i in zip(BUDGETS,idx,strict=True)]).to_csv(out/"lesion_thresholds.csv",index=False)
-    rows = lesion_counts(model,external,args,device,"evaluation",crop_audit)
+    rows = lesion_counts(model,external,args,device,"evaluation",crop_audit,cuts)
     pd.DataFrame(crop_audit).to_csv(out/"lesion_crop_audit.csv",index=False)
     curves, points, details = [],[],[]
     for channel, idx in locked.items():
@@ -150,13 +150,13 @@ def lesion_reports(model, select, external, args, device, out):
         positives = total[0,2]
         intervals = (bootstrap_locked(counts[:,idx],[p for p,_,_ in group],args.bootstrap,args.seed)
                      if positives else np.full((2,len(idx)),np.nan))
-        for j,(cut, (hits, fp, n)) in enumerate(zip(CUTS,total,strict=True)):
+        for j,(cut, (hits, fp, n)) in enumerate(zip(cuts,total,strict=True)):
             curves.append(dict(lesion=channel,threshold=cut,detected=hits,false_positives=fp,
                                annotated=n,images=len(group),fp_per_image=fp/len(group),
                                sensitivity=hits/n if n else np.nan))
         for k,(budget,i) in enumerate(zip(BUDGETS,idx,strict=True)):
             hits,fp,n = total[i]
-            points.append(dict(lesion=channel,fp_budget=budget,threshold=CUTS[i],detected=hits,
+            points.append(dict(lesion=channel,fp_budget=budget,threshold=cuts[i],detected=hits,
                                false_positives=fp,annotated=n,images=len(group),
                                fp_per_image=fp/len(group), sensitivity=hits/n if n else np.nan,
                                ci_low=intervals[0,k],ci_high=intervals[1,k]))

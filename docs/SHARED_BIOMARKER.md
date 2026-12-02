@@ -86,3 +86,23 @@ component on the original image grid and assigns zero probability outside
 the crop computed from the photograph. The crop audit lists annotated
 pixels outside that crop. The evaluator rejects masks with mismatched
 native dimensions.
+
+### Controlled development tests
+
+Run `python -m dr.biomarker_controlled --run runs/shared-biomarker-s11 --out runs/biomarker-controlled-s11 --device cuda`.
+Reuse identical options and output directory to resume completed stages and
+epoch checkpoints. The fixed-positive-patch overfit gate requires Dice >=0.75
+for all five channels within 500 updates. This is an explicitly chosen
+engineering diagnostic threshold. Failure stops further experiments and saves
+per-class scores in overfit.csv.
+
+The locked checkpoint is evaluated on training and selection eyes, with all
+thresholds selected on selection eyes. Then fresh shared and separate RGB
+encoder models train for 15 epochs with identical seeds, patch schedules,
+losses and optimiser settings. Both start with equal function outputs.
+The separate model increases parameter count and therefore combines capacity
+and sharing changes. The green MA branch stays independent in both models.
+All training is FP32 for the numerical diagnostic. None of these results
+constitute independent confirmation. comparison.csv contains the final
+development metrics; per-arm history.csv and train/select reports provide
+the underlying counts and curves.

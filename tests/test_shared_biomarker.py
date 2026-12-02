@@ -12,6 +12,9 @@ import pandas as pd
 from PIL import Image
 import torch
 
+from argparse import Namespace
+from dr.biomarker_controlled import compare
+from dr.shared_biomarker_data import annotations
 from dr.biomarker_dev_diagnostics import diagnose
 from dr.biomarker_lesion_recovery import recover
 from dr.networks import build
@@ -107,6 +110,16 @@ class SharedBiomarkerTests(unittest.TestCase):
             curves = pd.read_csv(root/"diagnostics"/"development_froc.csv")
             self.assertEqual(set(curves.images),{2})
             self.assertTrue((out/"reports"/"lesion-recovery"/"complete.json").is_file())
+            trial_args = Namespace(seed=11,patch=32,patches=10,green="green",batch=4,workers=0,
+                                   epochs=1,patience=2,bootstrap=5,stride=0,tile_batch=4)
+            development_masks = annotations([root/"annotations.csv"])
+            with contextlib.redirect_stdout(io.StringIO()):
+                for separate in (False,True):
+                    trial = root/f"controlled-{separate}"
+                    trial.mkdir()
+                    compare(development_masks,trial_args,torch.device("cpu"),trial,separate)
+                    compare(development_masks,trial_args,torch.device("cpu"),trial,separate)
+                    self.assertTrue((trial/"select"/"complete.json").exists())
             grades = pd.read_csv(out/"reports"/"grading.csv")
             self.assertEqual(len(grades),4)
             self.assertEqual(set(grades.evaluable),{5})

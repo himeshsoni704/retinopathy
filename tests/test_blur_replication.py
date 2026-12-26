@@ -8,6 +8,25 @@ from dr import blur_replication as r
 
 
 class Replication(unittest.TestCase):
+    def test_threshold_guard_rejects_dense_masks(self):
+        table = pd.DataFrame([
+            dict(tau=.025, hits=20, fp=0, fppi=0.0, max_foreground=1.0,
+                 max_component_fraction=1.0, images_component_over_half=27),
+            dict(tau=.95, hits=5, fp=27, fppi=1.0, max_foreground=.01,
+                 max_component_fraction=.05, images_component_over_half=0),
+        ])
+        points = r.choose(table)
+        self.assertEqual([v["budget"] for v in points], [1.0, 2.0, 4.0, 8.0])
+        self.assertTrue(all(v["tau"] == .95 for v in points))
+
+    def test_threshold_guard_requires_one_fppi(self):
+        table = pd.DataFrame([
+            dict(tau=.95, hits=5, fp=54, fppi=2.0, max_foreground=.01,
+                 max_component_fraction=.05, images_component_over_half=0),
+        ])
+        with self.assertRaises(ValueError):
+            r.choose(table)
+
     def test_training_sampler(self):
         im = np.zeros((r.W,r.W,3),np.uint8)
         m = np.zeros((r.W,r.W),bool)

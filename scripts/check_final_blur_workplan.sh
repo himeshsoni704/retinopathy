@@ -32,5 +32,17 @@ else
 fi
 
 echo
+echo "===== STATISTICAL RECONCILIATION ====="
+for f in runs/blur-statistical-reconciliation-v1/audit.json \
+         runs/blur-statistical-reconciliation-v1/primary_effects_adjusted.csv \
+         runs/blur-statistical-reconciliation-v1/rule_pairwise_adjusted.csv \
+         runs/blur-statistical-reconciliation-v1/test_operating_points.csv; do
+  if [[ -f "$f" ]]; then echo "PRESENT: $f"; else echo "MISSING: $f"; fi
+done
+if [[ -f runs/blur-statistical-reconciliation-v1/audit.json ]]; then
+  cat runs/blur-statistical-reconciliation-v1/audit.json
+fi
+
+echo
 echo "===== WORKPLAN LOG TAIL ====="
 tail -n 35 runs/final-blur-workplan/runner.log 2>/dev/null || true

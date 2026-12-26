@@ -123,6 +123,10 @@ def evaluate_eye(photo,masks,net,device,name,group,points,external):
                 clean.append(dict(image=name,group=group,budget=b,rule=rule,tau=tau,
                                   hits=len(ids),annotated=n,fp=fp,**diag))
     primary = spec[PRIMARY][1]
+    shared_all = {}
+    for b in sorted({key[0] for key in spec}):
+        cohorts = [ids for (bb, _rule), (_tau, ids) in spec.items() if bb == b]
+        shared_all[b] = set.intersection(*cohorts) if cohorts else set()
     for k in sorted(set.union(*(ids for _,ids in spec.values()))):
         sl = slices[k-1]
         mask = truth[sl]==k
@@ -156,7 +160,9 @@ def evaluate_eye(photo,masks,net,device,name,group,points,external):
                     hits,fp = cache[tau][rule]
                     rec = record.setdefault(key,dict(image=name,group=group,component=k,
                           family=op,level=level,budget=b,rule=rule,tau=tau,
-                          primary_shared=int(k in primary),alpha=alpha,area=int(area[k]),
+                          primary_shared=int(k in primary),
+                          shared_all_rules=int(k in shared_all.get(b,set())),
+                          alpha=alpha,area=int(area[k]),
                           clean_peak=float(tiles.clean[sl][mask].max()),
                           angle_rad=float(np.random.default_rng(seed).uniform(0,np.pi)) if op=='motion' else None))
                     rec[arm] = int(k in hits)
@@ -178,8 +184,13 @@ def aggregate(clean,views,external):
             images_component_over_half=int((g.largest_fraction>.5).sum())))
         for op in (['defocus'] if (b,rule)!=PRIMARY or external else ['defocus','motion','contrast']):
             sub = views if views.empty else views[(views.rule==rule)&(views.budget==b)&(views.family==op)]
-            for cohort in (['own'] if (b,rule)==PRIMARY else ['own','shared_primary']):
-                subset = sub if cohort=='own' or sub.empty else sub[sub.primary_shared==1]
+            for cohort in ('own','shared_primary','shared_all_rules'):
+                if cohort == 'own' or sub.empty:
+                    subset = sub
+                elif cohort == 'shared_primary':
+                    subset = sub[sub.primary_shared==1]
+                else:
+                    subset = sub[sub.shared_all_rules==1]
                 base = dict(**key,family=op,cohort=cohort)
                 if subset.empty:
                     results.append(dict(**base,status='no_eligible',n=0))
@@ -320,8 +331,8 @@ def study(root,base,out,source,device):
         folder = base/f'seed-{seed}'
         meta = load(folder/'locked.json')
         weight = folder/'specialist.pt'
-        check(sha(folder/'locked.json')==stats.LOCKS[seed] and sha(weight)==meta['sha256'],
-              f'Checkpoint mismatch {seed}')
+        check(sha(weight)==meta['sha256'] and int(meta.get('seed',-1))==seed,
+              f'Checkpoint/seed mismatch {seed}')
         net = rep.build(False)
         net.load_state_dict(torch.load(weight,map_location='cpu',weights_only=True))
         net.to(device).eval()

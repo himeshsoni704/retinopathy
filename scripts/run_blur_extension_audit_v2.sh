@@ -20,6 +20,10 @@ export REPO REVISION
 REVISION="$(git rev-parse HEAD)"
 export RUN_DIR="$BASE_RUN"
 
+echo "=== Preflight: syntax and blur unit tests ==="
+"$PYTHON" -m compileall -q dr
+"$PYTHON" -m unittest discover -s tests -p 'test_blur_*.py' -v
+
 echo "=== Stage 1/2: retrain/recalibrate with non-degenerate dev thresholds ==="
 echo "Revision: $REVISION"
 echo "Base output: $BASE_RUN"

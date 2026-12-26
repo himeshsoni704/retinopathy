@@ -14,6 +14,19 @@ VARIANTS="${VARIANTS:-$ROOT/runs/deepdrid-visibility-full-s11-20261128-213921/re
 VALIDATION_RUN="${VALIDATION_RUN:-$ROOT/runs/blur-validation-final-v2}"
 CLINICAL_OUT="${CLINICAL_OUT:-$ROOT/runs/clinical-impact-v1}"
 
+# If the conventional study path is missing, look for one unambiguous local
+# study backup containing winners.json. Never choose between multiple candidates.
+if [[ ! -f "$STUDY/winners.json" ]]; then
+  mapfile -t study_winners < <(find "$ROOT/runs" -type f -name winners.json -path '*/study/*' 2>/dev/null | sort)
+  if [[ "${#study_winners[@]}" -eq 1 ]]; then
+    STUDY="$(dirname "${study_winners[0]}")"
+    echo "Using unique recovered study metadata at $STUDY"
+  elif [[ "${#study_winners[@]}" -gt 1 ]]; then
+    echo "Multiple study backups found; set STUDY explicitly:"
+    printf '  %s\n' "${study_winners[@]}"
+  fi
+fi
+
 PLAN="$ROOT/runs/final-blur-workplan"
 mkdir -p "$PLAN"
 exec 9>"$PLAN/.lock"
@@ -102,9 +115,11 @@ run_stage stage1_stage3_extension "${ext_cmd[@]}"
 if [[ -f "$SOURCE_RUN/paired_views.csv" && -f "$SOURCE_RUN/protocol.json" \
    && -f "$SOURCE_RUN/clean_by_image.csv" && -f "$STUDY/winners.json" \
    && -f "$STUDY/config.json" ]]; then
-  run_stage stage2_primary_detector "$PYTHON" -u -m dr.blur_validation \
-    --root "$ROOT" --run "$SOURCE_RUN" --out "$VALIDATION_RUN" \
-    --study "$STUDY" --variants "$VARIANTS" --device cuda
+  validation_cmd=("$PYTHON" -u -m dr.blur_validation
+    --root "$ROOT" --run "$SOURCE_RUN" --out "$VALIDATION_RUN"
+    --study "$STUDY" --variants "$VARIANTS" --device cuda)
+  if [[ -n "${MANIFEST:-}" ]]; then validation_cmd+=(--manifest "$MANIFEST"); fi
+  run_stage stage2_primary_detector "${validation_cmd[@]}"
 else
   mark stage2_primary_detector blocked_missing_original_resnet18_artifacts
   cat > "$PLAN/stage2_primary_detector.log" <<EOF

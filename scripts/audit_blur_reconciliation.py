@@ -22,7 +22,7 @@ SEEDS = (11, 17, 29)
 PRIMARY_BUDGET = 1.0
 PRIMARY_RULE = "overlap"
 PRIMARY_FAMILY_SIZE = 27  # 3 seeds x 3 degradation families x 3 endpoints
-PAIRWISE_FAMILY_SIZE = 90  # 3 seeds x 10 rule pairs x 3 endpoints; per budget
+PAIRWISE_FAMILY_SIZE = 450  # 3 seeds x 5 budgets x 10 rule pairs x 3 endpoints
 REQUIRED = {
     "image", "group", "component", "family", "level", "budget", "rule",
     "target", "nearby", "target_fp", "nearby_fp",
@@ -276,7 +276,7 @@ def run(args):
         "pairwise_rule_family_size": PAIRWISE_FAMILY_SIZE,
         "primary_rows": len(primary_df),
         "pairwise_rows": len(pairwise_df),
-        "pairwise_scope": "defocus only; each rule pair uses its own identical lesion intersection across levels 2 and 5; each budget is a separate family",
+        "pairwise_scope": "defocus only; each rule pair uses its own identical lesion intersection across levels 2 and 5; Bonferroni family spans all 3 seeds, 5 budgets, 10 pairs and 3 endpoints",
         "pairwise_estimable_rows": int(pairwise_df.status.isin(["ok", "few_clusters"]).sum()),
         "pairwise_no_common_cohort_rows": int((pairwise_df.status == "no_common_cohort").sum()),
         "pairwise_one_group_rows": int((pairwise_df.status == "one_group").sum()),

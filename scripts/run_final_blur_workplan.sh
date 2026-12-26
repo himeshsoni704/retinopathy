@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Five-stage paper workplan. GPU-heavy jobs are queued sequentially to avoid OOM.
+# Evidence-gated blur paper workplan. GPU-heavy stages are queued sequentially.
 set -Eeuo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
@@ -13,9 +13,8 @@ STUDY="${STUDY:-$ROOT/runs/deepdrid-visibility-full-s11-20261128-213921/study}"
 VARIANTS="${VARIANTS:-$ROOT/runs/deepdrid-visibility-full-s11-20261128-213921/red-ablation-20261129-135030}"
 VALIDATION_RUN="${VALIDATION_RUN:-$ROOT/runs/blur-validation-final-v2}"
 CLINICAL_OUT="${CLINICAL_OUT:-$ROOT/runs/clinical-impact-v1}"
+STAT_OUT="${STAT_OUT:-$ROOT/runs/blur-statistical-reconciliation-v1}"
 
-# If the conventional study path is missing, look for one unambiguous local
-# study backup containing winners.json. Never choose between multiple candidates.
 if [[ ! -f "$STUDY/winners.json" ]]; then
   mapfile -t study_winners < <(find "$ROOT/runs" -type f -name winners.json -path '*/study/*' 2>/dev/null | sort)
   if [[ "${#study_winners[@]}" -eq 1 ]]; then
@@ -72,7 +71,6 @@ if ! "$PYTHON" -m unittest discover -s tests -p 'test_blur_*.py' -v >"$PLAN/pref
 fi
 mark preflight passed
 
-# Avoid duplicating an already-running manual extension/replay job.
 if pgrep -af '[p]ython.*-m dr[.]blur_extension' >/dev/null ||
    pgrep -af '[p]ython.*-m dr[.]blur_validation' >/dev/null; then
   echo "An existing blur extension/validation Python process is running."
@@ -80,7 +78,6 @@ if pgrep -af '[p]ython.*-m dr[.]blur_extension' >/dev/null ||
   exit 7
 fi
 
-# Stage 1 uses the already-completed corrected replication. Do not retrain it.
 if [[ ! -f "$BASE_RUN/status.json" ]]; then
   mark stage1_base blocked_missing_base_status
   echo "Missing corrected replication status: $BASE_RUN/status.json"
@@ -98,7 +95,6 @@ then
 fi
 mark stage1_base complete_existing
 
-# Find FGADR if not explicitly supplied.
 if [[ -z "${FGADR:-}" ]]; then
   for candidate in "$ROOT/../FGADR" "$ROOT/../retinopathy-data/FGADR" \
     "$ROOT/data/FGADR" "$ROOT/../FGADR-Seg-set" "$ROOT/../Seg-set" \
@@ -107,8 +103,6 @@ if [[ -z "${FGADR:-}" ]]; then
   done
 fi
 
-# Stages 1 and 3 use the same frozen U-Net checkpoints. FGADR follows IDRiD
-# inside dr.blur_extension, so no second GPU model load is required.
 ext_cmd=("$PYTHON" -u -m dr.blur_extension --root "$ROOT" --base "$BASE_RUN" \
   --out "$EXT_RUN" --device cuda)
 if [[ -n "${FGADR:-}" ]]; then
@@ -119,26 +113,40 @@ else
 fi
 run_stage stage1_stage3_extension "${ext_cmd[@]}"
 
-# Stage 2: verify original ResNet-18 artifact provenance and replay all archived pairs.
+# Stage 6: statistical reconciliation from the preserved lesion-level CSVs.
+if [[ -f "$EXT_RUN/status.json" ]] && "$PYTHON" - "$EXT_RUN/status.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1]))
+raise SystemExit(0 if d.get("radius")=="complete" and d.get("idrid")=="complete" else 1)
+PY
+then
+  run_stage stage6_statistical_reconciliation "$PYTHON" scripts/audit_blur_reconciliation.py \
+    --root "$ROOT" --extension "$EXT_RUN" --out "$STAT_OUT" --draws 10000 --overwrite
+else
+  mark stage6_statistical_reconciliation blocked_incomplete_idrid_outputs
+fi
+
+# Stage 2: exact checkpoint hash and archived replay. Never substitute weights.
 if [[ -f "$SOURCE_RUN/paired_views.csv" && -f "$SOURCE_RUN/protocol.json" \
    && -f "$SOURCE_RUN/clean_by_image.csv" && -f "$STUDY/winners.json" \
-   && -f "$STUDY/config.json" ]]; then
+   && -f "$STUDY/config.json" && -f "$STUDY/red-r18-late.pt" ]]; then
   validation_cmd=("$PYTHON" -u -m dr.blur_validation
     --root "$ROOT" --run "$SOURCE_RUN" --out "$VALIDATION_RUN"
     --study "$STUDY" --variants "$VARIANTS" --device cuda)
   if [[ -n "${MANIFEST:-}" ]]; then validation_cmd+=(--manifest "$MANIFEST"); fi
   run_stage stage2_primary_detector "${validation_cmd[@]}"
 else
-  mark stage2_primary_detector blocked_missing_original_resnet18_artifacts
+  mark stage2_primary_detector blocked_missing_original_resnet18_checkpoint_or_inputs
   cat > "$PLAN/stage2_primary_detector.log" <<EOF
 Required for primary ResNet-18 verification:
 SOURCE_RUN=$SOURCE_RUN (paired_views.csv, protocol.json, clean_by_image.csv)
-STUDY=$STUDY (winners.json, config.json and winning checkpoint)
+STUDY=$STUDY (winners.json, config.json and exact hash-matching red-r18-late.pt)
+Expected checkpoint SHA256: 6ac68d1bb6328d964c526180454a40c190239ebabaa155867791c796d94eb9a5
 VARIANTS=$VARIANTS (optional A-D checkpoints; absent variants yield partial scope)
 EOF
 fi
 
-# Stage 4: do not invent a grading model or clinical endpoint.
+# Stage 4 remains gated; the separate attention study is not a drop-in grader endpoint.
 if [[ -f "$CLINICAL_OUT/status.json" ]]; then
   mark stage4_clinical outputs_present_check_status_json
 else
@@ -148,12 +156,12 @@ Required before clinical-impact analysis:
 1) Frozen whole-image DR grading checkpoint and architecture/preprocessing metadata.
 2) Independent labelled natural-image manifest with patient IDs and referral labels.
 3) Predeclared grading/referral thresholds and perturbation protocol.
-4) Validated inference/evaluation entry point writing $CLINICAL_OUT/status.json and per-image predictions.
+4) Validated evaluator writing paired predictions, denominators, cluster intervals and $CLINICAL_OUT/status.json.
 Lesion-retention loss alone is not a clinical grading or referral endpoint.
 EOF
 fi
 
-mark stage5_manuscript waiting_for_verified_core_results_and_claim_scope
+mark stage5_manuscript waiting_for_verified_results_and_claim_scope
 printf '%s\n' "finished" > "$PLAN/runner.status"
 echo "===== WORKPLAN COMMANDS FINISHED $(date -Is) ====="
 echo "Check: bash scripts/check_final_blur_workplan.sh"

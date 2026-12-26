@@ -32,7 +32,7 @@ source photographs are the cluster proxy. Check registration, annotations, IDRiD
 overlap and lesion-definition compatibility. This is external detector validation,
 not a clinical outcome analysis.
 
-## Stage 4 — Clinical impact
+## Stage 4 — Clinical impact (only if making clinical claims)
 
 This requires a frozen whole-image DR grader, architecture/preprocessing metadata,
 and an independent labelled natural-image cohort with patient IDs. Apply a
@@ -41,6 +41,8 @@ then measure grade and referral changes among photographs correctly graded at
 baseline. Report paired denominators and patient-clustered uncertainty. Lesion
 retention alone does not establish clinical grading or referral harm. The coordinator
 marks this stage blocked until these inputs and a validated evaluator exist.
+This stage may be omitted for a detector-robustness paper, but then the manuscript
+must explicitly avoid claims about patient grading, clinical decisions or referrals.
 
 ## Stage 5 — Final manuscript and submission
 
@@ -57,7 +59,8 @@ target-journal formatting. The coordinator never marks the final paper ready by 
 Run bash scripts/run_final_blur_workplan.sh. GPU-intensive stages are queued
 sequentially to avoid memory contention. Stage 1 and Stage 3 run in the same extension
 process because they use the same frozen checkpoints; FGADR runs after IDRiD. Stage 2
-is a separate checkpoint/replay job. Stage 4 is reported as blocked until its
-independent clinical inputs and evaluator are supplied. Stage 5 waits for verified
-results. Use bash scripts/check_final_blur_workplan.sh to print all statuses and save
+is a separate checkpoint/replay job. Stage 4 is reported as blocked until its independent clinical inputs and evaluator
+are supplied; it is optional only when clinical claims are excluded. Stage 5 waits
+for verified core results and an explicit decision about whether external validation
+is included or clearly listed as a limitation. Use bash scripts/check_final_blur_workplan.sh to print all statuses and save
 a machine-readable status JSON.

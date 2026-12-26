@@ -145,7 +145,7 @@ Lesion-retention loss alone is not a clinical grading or referral endpoint.
 EOF
 fi
 
-mark stage5_manuscript waiting_for_verified_stage1_to_stage4_results
+mark stage5_manuscript waiting_for_verified_core_results_and_claim_scope
 printf '%s\n' "finished" > "$PLAN/runner.status"
 echo "===== WORKPLAN COMMANDS FINISHED $(date -Is) ====="
 echo "Check: bash scripts/check_final_blur_workplan.sh"

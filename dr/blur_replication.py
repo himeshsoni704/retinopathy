@@ -145,24 +145,45 @@ def predict(net,im,device):
 def curve(score, labels, name):
     rows = []
     for tau in CUTS:
+        binary = np.asarray(score) >= float(tau)
+        components, n_components = ndi.label(binary)
+        sizes = np.bincount(components.ravel(), minlength=n_components+1)
+        largest = int(sizes[1:].max()) if n_components else 0
         hits,_,m = matches(score,labels,tau)
         rows.append(dict(image=name,tau=float(tau),hits=len(hits),fp=m-len(hits),
-                         annotated=int(labels.max())))
+                         annotated=int(labels.max()),foreground_fraction=float(binary.mean()),
+                         largest_fraction=float(largest/binary.size),
+                         images_component_over_half=int(largest/binary.size > .5)))
     return rows
 
 
 def totals(rows):
     frame = pd.DataFrame(rows)
     table = frame.groupby("tau",as_index=False).agg(hits=("hits","sum"), fp=("fp","sum"),
-                annotated=("annotated","sum"),images=("image","size"))
+                annotated=("annotated","sum"),images=("image","size"),
+                max_foreground=("foreground_fraction","max"),
+                max_component_fraction=("largest_fraction","max"),
+                images_component_over_half=("images_component_over_half","sum"))
     table["sensitivity"] = table.hits/table.annotated
     table["fppi"] = table.fp/table.images
     return table
 
 
 def choose(table):
-    return [table[table.fppi<=b].sort_values(["hits","fp","tau"],ascending=[False,True,False])
-            .iloc[0].to_dict() | dict(budget=b) for b in BUDGETS]
+    # Predeclared sparsity guard: reject dense masks and image-scale components.
+    valid = table[(table.max_foreground <= .05) &
+                  (table.max_component_fraction <= .10) &
+                  (table.images_component_over_half == 0)]
+    selected = []
+    for budget in BUDGETS:
+        candidates = valid[valid.fppi <= budget]
+        check(not candidates.empty,
+              f"No non-degenerate development threshold satisfies FPPI budget {budget}; "
+              "do not relax the mask guard after inspecting test results.")
+        selected.append(candidates.sort_values(
+            ["hits","fp","tau"],ascending=[False,True,False]).iloc[0].to_dict()
+            | dict(budget=budget,budget_met=True))
+    return selected
 
 
 def save_state(path,payload):

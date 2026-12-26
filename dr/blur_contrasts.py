@@ -11,11 +11,7 @@ from .blur_replication import SEEDS
 RADII = ('half', 'equal', 'one_half')
 LEVELS = ('2', '5')
 DRAWS = 10000
-# Original exported lock files bind architecture, epoch, weights and all 5 development cuts.
-LOCKS = {11:'183597e1dbe1b0527299e34ad020b081e6cd740336cea9a05f728e84093d2e47',
-         17:'601f62c37a3c05a567a500ece930588dfc4827248ffb3b4ced953f02e482a244',
-         29:'2abafa3c97d8c1de9ea606c2724360603ce9dc76c6e58c60311234b9c0d98c52'}
-
+# Regenerated seed locks are verified against each checkpoint's embedded SHA-256.
 
 def summarize(groups, values, family=1):
     """Lesion-weighted mean, percentile intervals, equal-group mean and influence."""

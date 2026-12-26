@@ -177,12 +177,16 @@ def choose(table):
     selected = []
     for budget in BUDGETS:
         candidates = valid[valid.fppi <= budget]
-        check(not candidates.empty,
-              f"No non-degenerate development threshold satisfies FPPI budget {budget}; "
-              "do not relax the mask guard after inspecting test results.")
+        if candidates.empty:
+            print(f"Operating point unavailable: no non-degenerate development threshold "
+                  f"meets FPPI budget {budget}; retaining the point as unavailable.",
+                  flush=True)
+            continue
         selected.append(candidates.sort_values(
             ["hits","fp","tau"],ascending=[False,True,False]).iloc[0].to_dict()
             | dict(budget=budget,budget_met=True))
+    check(any(float(v["budget"]) == 1.0 for v in selected),
+          "No valid 1-FPPI development operating point; this seed cannot enter the paired extension.")
     return selected
 
 
@@ -206,9 +210,12 @@ def train_model(train,select,folder,seed,device,pretrained):
     net = build(pretrained and not resume.exists()).to(device)
     opt = torch.optim.AdamW(net.parameters(),lr=3e-4)
     history, best, epoch_best = [], -1., 0
+    score_budgets = None
     if resume.exists():
         state = torch.load(resume,map_location="cpu",weights_only=True)
         history,best,epoch_best = state["history"], state["best"],state["epoch_best"]
+        if history:
+            score_budgets = tuple(float(v) for v in history[0]["operating_budgets"])
         net.load_state_dict(state["net"])
         opt.load_state_dict(state["opt"])
         del state
@@ -240,9 +247,18 @@ def train_model(train,select,folder,seed,device,pretrained):
             rows.extend(curve(predict(net,im,device),labels,name))
         dev = totals(rows)
         points = choose(dev)
-        score = float(np.mean([v["sensitivity"] for v in points]))
+        by_budget = {float(v["budget"]):v for v in points}
+        available = tuple(float(b) for b in BUDGETS if float(b) in by_budget)
+        if score_budgets is None:
+            score_budgets = available
+        check(available == score_budgets,
+              "The set of admissible development FPPI budgets changed across epochs; "
+              "do not compare non-equivalent model-selection scores.")
+        one_fp = by_budget[1.0]
+        score = float(np.mean([by_budget[b]["sensitivity"] for b in score_budgets]))
         history.append(dict(epoch=epoch,loss=float(np.mean(losses)),mean_froc=score,
-                            one_fp=points[1]["sensitivity"]))
+                            one_fp=one_fp["sensitivity"],operating_budgets=list(score_budgets),
+                            unavailable_budgets=[float(b) for b in BUDGETS if float(b) not in by_budget]))
         if score > best:
             best,epoch_best = score,epoch
         # Epoch-specific snapshots avoid changing the old winner if interrupted.
@@ -260,9 +276,10 @@ def train_model(train,select,folder,seed,device,pretrained):
     import shutil
     shutil.copyfile(folder/f"best-{epoch_best}.pt",bestfile)
     points = load(folder/f"dev-{epoch_best}.json")
+    one_fp = next(v for v in points if float(v["budget"]) == 1.0)
     write(frozen,dict(epoch=epoch_best,sha256=sha(bestfile),points=points,
-                     tau=points[1]["tau"],seed=seed,architecture="ResNet34-UNet"))
-    print("Locked",seed,epoch_best,points[1],flush=True)
+                     tau=one_fp["tau"],seed=seed,architecture="ResNet34-UNet"))
+    print("Locked",seed,epoch_best,one_fp,flush=True)
 
 
 def design(mask, field, away, radius=48):

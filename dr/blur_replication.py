@@ -248,12 +248,11 @@ def train_model(train,select,folder,seed,device,pretrained):
         dev = totals(rows)
         points = choose(dev)
         by_budget = {float(v["budget"]):v for v in points}
-        available = tuple(float(b) for b in BUDGETS if float(b) in by_budget)
-        if score_budgets is None:
-            score_budgets = available
-        check(available == score_budgets,
-              "The set of admissible development FPPI budgets changed across epochs; "
-              "do not compare non-equivalent model-selection scores.")
+        # Model selection uses a fixed set of budgets. The 0.5-FPPI point is
+        # reported when available, but is not allowed to change the selection score.
+        score_budgets = (1.0, 2.0, 4.0, 8.0)
+        check(all(b in by_budget for b in score_budgets),
+              "A required non-degenerate development operating point is unavailable.")
         one_fp = by_budget[1.0]
         score = float(np.mean([by_budget[b]["sensitivity"] for b in score_budgets]))
         history.append(dict(epoch=epoch,loss=float(np.mean(losses)),mean_froc=score,

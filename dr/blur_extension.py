@@ -323,7 +323,7 @@ def study(root,base,out,source,device):
     lock(out/'protocol.json',dict(inputs=hashes,groups=df.group.tolist(),ids=df.image.tolist(),
          unit='patient as supplied' if external and 'patient' in df else 'source photograph',
          dataset='FGADR' if external else 'reused IDRiD test',code=sha(__file__),
-         torch=str(torch.__version__),vision=vision,device=device,locks={str(k):v for k,v in stats.LOCKS.items()},
+         torch=str(torch.__version__),vision=vision,device=device,\n         locks={str(k):sha(base/f'seed-{k}'/'locked.json') for k in rep.SEEDS},
          rules=['overlap'] if external else list(RULES),radius=R,conditions=[list(x) for x in conditions(external)],
          draws=stats.DRAWS,bootstrap_seed=11))
     df.to_csv(out/'private_manifest.csv',index=False)

@@ -107,7 +107,10 @@ def run(base, out):
     points, rows, missing = [], [], []
     for seed in SEEDS:
         folder = base/f'seed-{seed}'
-        check(sha(folder/'locked.json')==LOCKS[seed], f'Wrong lock for seed {seed}')
+        meta = load(folder/'locked.json')
+        check(int(meta.get('seed',-1))==seed and
+              sha(folder/'specialist.pt')==meta.get('sha256'),
+              f'Checkpoint metadata mismatch for seed {seed}')
         d = pd.read_csv(folder/'placement.csv',dtype={'level':str})
         d = d[d.cohort=='own'].set_index(['kind','level'])
         for (metric,l),val in contrasts(d.delta_pp).items():

@@ -72,6 +72,14 @@ if ! "$PYTHON" -m unittest discover -s tests -p 'test_blur_*.py' -v >"$PLAN/pref
 fi
 mark preflight passed
 
+# Avoid duplicating an already-running manual extension/replay job.
+if pgrep -af '[p]ython.*-m dr\\.blur_extension' >/dev/null ||
+   pgrep -af '[p]ython.*-m dr\\.blur_validation' >/dev/null; then
+  echo "An existing blur extension/validation Python process is running."
+  echo "Do not start a second GPU job. Inspect it with: pgrep -af 'dr\\.blur_(extension|validation)'"
+  exit 7
+fi
+
 # Stage 1 uses the already-completed corrected replication. Do not retrain it.
 if [[ ! -f "$BASE_RUN/status.json" ]]; then
   mark stage1_base blocked_missing_base_status

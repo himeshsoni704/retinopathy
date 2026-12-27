@@ -1,0 +1,370 @@
+#!/usr/bin/env python3
+"""Draw every data figure from the CSV files in publication/results."""
+import argparse
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from matplotlib.lines import Line2D
+from matplotlib.patches import FancyBboxPatch
+
+from figstyle import FAMILIES, FAMILY, INK, MUTED, NAMES, SEED_MARK, SEEDS, plt, marker, save
+from reproduce_statistics import interval, small_sample
+
+ROOT = Path(__file__).resolve().parents[1]
+DELTA = "Target minus nearby retention (percentage points)"
+BLUE, ORANGE, AQUA = FAMILY["defocus"], FAMILY["motion"], FAMILY["contrast"]
+
+
+def seed_handles(color=MUTED):
+    return [Line2D([], [], marker=SEED_MARK[s], color=color, ls="none", ms=6, label=f"Seed {s}") for s in SEEDS]
+
+
+def zero(ax, axis="x"):
+    (ax.axvline if axis == "x" else ax.axhline)(0, color=MUTED, lw=1.2, ls=(0, (6, 4)), zorder=1)
+
+
+def workflow(t, out):
+    c = t["cohort_cascade"]
+    span = lambda k: f"{c[k].min()} to {c[k].max()}"
+    boxes = [
+        ("Development images", "IDRiD 01 to 54, one without a\nhaemorrhage mask removed\n43 training, 10 selection"),
+        ("Three detectors", "ResNet-34 U-Net\nseeds 11, 17, 29"),
+        ("Threshold locked", "Development limit of\n1 false positive per image"),
+        ("Held-out test images", "IDRiD 55 to 81\n27 images, 536 haemorrhages"),
+        ("Clean detections", f"{span('detected')} haemorrhages\nper seed"),
+        ("Valid nearby control", f"{span('eligible')} haemorrhages in\n{span('eligible_images')} images per seed"),
+        ("Matched pair of views", "Same 48 px disk and change\nTarget: on the haemorrhage\nNearby: 96 to 192 px away"),
+        ("Three degradations", "Defocus, motion, contrast\nmoderate (L2) and severe (L5)"),
+        ("Retention difference", "Target minus nearby\nwhole images resampled"),
+    ]
+    fig, ax = plt.subplots(figsize=(7.2, 4.3))
+    ax.set(xlim=(0, 3), ylim=(0, 3))
+    ax.axis("off")
+    for i, (head, body) in enumerate(boxes):
+        row, col = divmod(i, 3)
+        x, y = col + .05, 2 - row + .12
+        ax.add_patch(FancyBboxPatch((x, y), .84, .74, boxstyle="round,pad=0,rounding_size=.03", fc="#f3f7fd" if row < 2 else "#fff5ef",
+                                    ec=BLUE if row < 2 else ORANGE, lw=1))
+        ax.text(x + .42, y + .60, head, ha="center", va="center", weight="bold", fontsize=8.8)
+        ax.text(x + .42, y + .28, body, ha="center", va="center", fontsize=7.4, color="#333333", linespacing=1.35)
+        arrow = dict(arrowstyle="-|>", color=MUTED, lw=1.1)
+        if col < 2:
+            ax.annotate("", (x + .95, y + .37), (x + .85, y + .37), arrowprops=arrow)
+        elif row < 2:
+            ax.plot([x + .42, x + .42, .47], [y, y - .13, y - .13], color=MUTED, lw=1.1, solid_capstyle="round")
+            ax.annotate("", (.47, y - .27), (.47, y - .12), arrowprops=arrow)
+    save(fig, out, "figure1_workflow")
+
+
+def baseline(t, out):
+    o = t["test_operating_points"].query("rule == 'overlap'")
+    fig, (a, b) = plt.subplots(1, 2, figsize=(7.2, 2.9), gridspec_kw=dict(wspace=.32))
+    x = np.arange(3)
+    for ax_rule, name, color, dx in (("overlap", "Any overlap", BLUE, -.17), ("iou25", "IoU at least 0.25", ORANGE, .17)):
+        r = t["test_operating_points"].query("rule == @ax_rule and budget == 1").set_index("seed").loc[list(SEEDS)]
+        a.bar(x + dx, 100 * r.sensitivity, .3, color=color, label=name)
+        for i, (s, h) in enumerate(zip(100 * r.sensitivity, r.hits)):
+            a.text(i + dx, s + .25, f"{h}", ha="center", fontsize=8)
+    a.set(xticks=x, xticklabels=[f"Seed {s}" for s in SEEDS], ylabel="Test sensitivity (%)", ylim=(0, 13), title="A  Sensitivity, 536 haemorrhages")
+    a.grid(axis="x", visible=False)
+    a.legend(loc="upper right", fontsize=7.8, ncols=2, columnspacing=1, handlelength=1.2)
+    for s, color in zip(SEEDS, (BLUE, ORANGE, AQUA)):
+        r = o[o.seed == s].sort_values("budget")
+        b.plot(r.budget, r.fppi, color=color, lw=2, marker=SEED_MARK[s], ms=6, mec="white", mew=.8, label=f"Seed {s}")
+    b.plot([.5, 8], [.5, 8], color=MUTED, lw=1.3, ls=(0, (6, 4)))
+    b.text(8.4, .55, "dashed: achieved = limit", fontsize=7.5, color=MUTED, ha="right", va="center")
+    b.set(xscale="log", yscale="log", xticks=[.5, 1, 2, 4, 8], yticks=[.5, 1, 2, 4, 8, 16], xlabel="Development limit (false positives per image)",
+          ylabel="Achieved on test images", title="B  False positives per image", ylim=(.4, 20))
+    for ax in (b.xaxis, b.yaxis):
+        ax.set_major_formatter(lambda v, _: f"{v:g}")
+        ax.set_minor_locator(plt.NullLocator())
+    b.legend(loc="upper left", fontsize=7.8)
+    save(fig, out, "figure3_baseline")
+
+
+def forest(t, out):
+    d = t["primary_effects_adjusted"]
+    fig, axes = plt.subplots(1, 3, figsize=(7.4, 4), sharey=True, gridspec_kw=dict(wspace=.08))
+    for ax, (e, title) in zip(axes, (("2", "A  Moderate (L2)"), ("5", "B  Severe (L5)"), ("5m2", "C  Severe minus moderate"))):
+        for i, f in enumerate(FAMILIES):
+            for j, s in enumerate(SEEDS):
+                r = d.query("family == @f and seed == @s and endpoint == @e").iloc[0]
+                y = -(i * 4 + j)
+                ax.plot([r.family_low, r.family_high], [y, y], color=FAMILY[f], lw=1.1)
+                ax.plot([r.ci_low, r.ci_high], [y, y], color=FAMILY[f], lw=3.6, alpha=.55, solid_capstyle="butt")
+                marker(ax, r.estimate, y, FAMILY[f], SEED_MARK[s], size=6.5)
+        zero(ax)
+        ax.set(title=title, xlim=(-105, 24), xticks=[-100, -75, -50, -25, 0])
+        ax.grid(axis="y", visible=False)
+    axes[0].set(yticks=[-(i * 4 + j) for i in range(3) for j in range(3)], yticklabels=[f"Seed {s}" for _ in FAMILIES for s in SEEDS], ylim=(-11, 1))
+    for i, f in enumerate(FAMILIES):
+        axes[0].text(-.36, -(i * 4 + 1), NAMES[f], transform=axes[0].get_yaxis_transform(), ha="center", va="center", rotation=90, weight="bold")
+    axes[1].set_xlabel(DELTA)
+    fig.legend(handles=[Line2D([], [], color=MUTED, lw=3.6, alpha=.55, label="95% interval"), Line2D([], [], color=MUTED, lw=1.1, label="Interval adjusted for 27 comparisons")],
+               loc="upper center", ncols=2, bbox_to_anchor=(.5, .02), fontsize=8)
+    save(fig, out, "figure4_effects")
+
+
+def retention(t, out):
+    d = t["paired_outcomes"]
+    fig, axes = plt.subplots(1, 3, figsize=(7.2, 2.9), sharey=True, gridspec_kw=dict(wspace=.1))
+    for ax, f in zip(axes, FAMILIES):
+        for s in SEEDS:
+            r = d.query("family == @f and seed == @s").sort_values("level")
+            for near in (False, True):
+                y = np.r_[100, 100 * (r.both + (r.nearby_only if near else r.target_only)) / r.lesions]
+                color = MUTED if near else FAMILY[f]
+                ax.plot([0, 1, 2], y, color=color, lw=1.3 if near else 2, zorder=2)
+                for k in (1, 2):
+                    marker(ax, k, y[k], color, SEED_MARK[s], filled=not near, size=6)
+        ax.set(title=NAMES[f], xticks=[0, 1, 2], xticklabels=["Clean", "Moderate", "Severe"], xlim=(-.15, 2.3), ylim=(-4, 106))
+        ax.grid(axis="x", visible=False)
+    axes[0].set_ylabel("Haemorrhages still detected (%)")
+    axes[0].text(.42, 88, "nearby control", fontsize=8, color=MUTED)
+    axes[0].text(.05, 8, "on the\nhaemorrhage", fontsize=8)
+    axes[2].legend(handles=seed_handles(), loc="upper right", bbox_to_anchor=(1.03, .84), fontsize=7.8)
+    save(fig, out, "figure5_retention")
+
+
+def severity(t, out):
+    c = t["clusters_primary"].query("endpoint == '5m2'")
+    fig, ax = plt.subplots(figsize=(7.2, 3.6))
+    labels, y = [], 0
+    for f in FAMILIES:
+        for s in SEEDS:
+            g = c.query("family == @f and seed == @s")
+            r = t["primary_effects_adjusted"].query("family == @f and seed == @s and endpoint == '5m2'").iloc[0]
+            q = small_sample(g.sum_pp, g.lesions, 27)
+            ax.plot([r.family_low, r.family_high], [y, y], color=FAMILY[f], lw=2.2)
+            ax.plot([q["t_family_low"], q["t_family_high"]], [y - .27] * 2, color=MUTED, lw=1.2)
+            ax.plot([q["loo_min"], q["loo_max"]], [y, y], color=FAMILY[f], lw=7, alpha=.3, solid_capstyle="butt")
+            marker(ax, r.estimate, y, FAMILY[f], SEED_MARK[s], size=6.5)
+            labels.append((y, f"{NAMES[f]}, seed {s}"))
+            y -= 1
+        y -= .5
+    zero(ax)
+    ax.set(yticks=[a for a, _ in labels], yticklabels=[b for _, b in labels], xlabel="Extra loss at the severe level (percentage points, severe minus moderate)")
+    ax.grid(axis="y", visible=False)
+    ax.legend(handles=[Line2D([], [], color=MUTED, lw=7, alpha=.3, label="Range when one image is left out"), Line2D([], [], color=INK, lw=2.2, label="Adjusted bootstrap interval"),
+                       Line2D([], [], color=MUTED, lw=1.2, label="Adjusted jackknife t interval")], loc="upper center", bbox_to_anchor=(.42, -.17), ncols=3, fontsize=7.8)
+    save(fig, out, "figure6_severity")
+
+
+def radius(t, out):
+    d = t["clusters_defocus_levels"]
+    fig, axes = plt.subplots(1, 2, figsize=(7.2, 3), sharey=True, gridspec_kw=dict(wspace=.08))
+    for ax, level, title in zip(axes, (2, 5), ("A  Moderate defocus", "B  Severe defocus")):
+        for s, color in zip(SEEDS, (BLUE, ORANGE, AQUA)):
+            y, lo, hi = [], [], []
+            for kind in ("half", "equal", "one_half"):
+                g = d.query("seed == @s and control == @kind and level == @level")
+                r = interval(g.sum_pp, g.lesions, 20261227, 1)
+                y.append(r["estimate"]); lo.append(r["ci_low"]); hi.append(r["ci_high"])
+            x = np.arange(3) + {11: -.07, 17: 0, 29: .07}[s]
+            ax.vlines(x, lo, hi, color=color, lw=1.4, alpha=.6)
+            ax.plot(x, y, color=color, lw=2, marker=SEED_MARK[s], ms=6.5, mec="white", mew=.8, label=f"Seed {s}")
+        zero(ax, "y")
+        ax.set(title=title, xticks=range(3), xticklabels=["0.5", "1", "1.5"], xlim=(-.35, 2.35), ylim=(-103, 6))
+        ax.grid(axis="x", visible=False)
+    axes[0].set_ylabel("Target minus nearby\n(percentage points)")
+    fig.supxlabel("Disk radius, as a multiple of the haemorrhage's equivalent radius", fontsize=8.5, y=-.04)
+    axes[0].legend(loc="lower left", fontsize=7.8)
+    save(fig, out, "figure7_radius")
+
+
+def matching(t, out):
+    d = t["cohort_diagnostics"].query("budget == 1 and family == 'defocus' and cohort == 'own' and level == '2'").set_index(["seed", "rule"]).n
+    own = t["rule_effects"]
+    rules = [("overlap", "Any overlap"), ("centroid", "Centroid inside"), ("coverage25", "Coverage ≥ 0.25"), ("iou10", "IoU ≥ 0.10"), ("iou25", "IoU ≥ 0.25")]
+    fig, axes = plt.subplots(1, 3, figsize=(7.4, 3), sharey=True, gridspec_kw=dict(wspace=.08))
+    for ax, s in zip(axes, SEEDS):
+        for i, (r, _) in enumerate(rules):
+            for level, color, dy in ((2, BLUE, .16), (5, ORANGE, -.16)):
+                e = own.query("seed == @s and rule == @r and level == @level").iloc[0]
+                if np.isfinite(e.ci_low) and e.images >= 2:
+                    ax.plot([e.ci_low, e.ci_high], [-i + dy] * 2, color=color, lw=1.6)
+                marker(ax, e.estimate, -i + dy, color, size=6.5, filled=e.images >= 10)
+            n = int(d[s, r])
+            ax.text(17, -i, f"{n}", ha="center", va="center", fontsize=8, color=MUTED)
+        zero(ax)
+        ax.text(17, .62, "n", ha="center", fontsize=8, color=MUTED)
+        ax.set(title=f"Seed {s}", xlim=(-105, 26), xticks=[-100, -50, 0], ylim=(-4.6, .9))
+        ax.grid(axis="y", visible=False)
+    axes[0].set(yticks=[-i for i in range(5)], yticklabels=[n for _, n in rules])
+    axes[1].set_xlabel(DELTA)
+    fig.legend(handles=[Line2D([], [], marker="o", color=BLUE, label="Moderate defocus"), Line2D([], [], marker="o", color=ORANGE, label="Severe defocus"),
+                        Line2D([], [], marker="o", color=MUTED, mfc="white", ls="none", label="Fewer than 10 images")], loc="upper center", ncols=3, bbox_to_anchor=(.5, -.05), fontsize=8)
+    save(fig, out, "figure8_matching_rules")
+
+
+def margin(t, out):
+    d = t["margin_split"].query("level == 2")
+    fig, axes = plt.subplots(1, 3, figsize=(7.2, 2.8), sharey=True, gridspec_kw=dict(wspace=.1))
+    for ax, f in zip(axes, FAMILIES):
+        ends = []
+        for s in SEEDS:
+            g = d.query("family == @f and seed == @s").set_index("half").retained_pct
+            ax.plot([0, 1], [g["low"], g["high"]], color=FAMILY[f], lw=2)
+            for k, h in enumerate(("low", "high")):
+                marker(ax, k, g[h], FAMILY[f], SEED_MARK[s], size=7)
+        ax.set(title=NAMES[f], xticks=[0, 1], xticklabels=["Nearer the\nthreshold", "Further from\nthe threshold"], xlim=(-.3, 1.3), ylim=(-4, 106))
+        ax.grid(axis="x", visible=False)
+    axes[0].set_ylabel("Haemorrhages still detected\nafter moderate degradation (%)")
+    axes[2].legend(handles=seed_handles(), loc="lower right", fontsize=7.8)
+    save(fig, out, "figure10_margin")
+
+
+def supplementary(t, out):
+    fig, (a, b) = plt.subplots(1, 2, figsize=(7.2, 2.9), gridspec_kw=dict(wspace=.3))
+    for s, color in zip(SEEDS, (BLUE, ORANGE, AQUA)):
+        e = t["training_epochs"].query("seed == @s")
+        a.plot(e.epoch, 100 * e.mean_froc, color=color, lw=2, marker=SEED_MARK[s], ms=5, mec="white", label=f"Seed {s}")
+        k = e.mean_froc.idxmax()
+        a.plot(e.epoch[k], 100 * e.mean_froc[k], "o", ms=13, mfc="none", mec=color, mew=1.3)
+        b.plot(e.epoch, e.loss, color=color, lw=2, marker=SEED_MARK[s], ms=5, mec="white")
+    a.set(title="A  Selection score", xlabel="Epoch", ylabel="Mean development sensitivity (%)", ylim=(0, 20), xticks=range(1, 11))
+    b.set(title="B  Training loss", xlabel="Epoch", ylabel="Loss", xticks=range(1, 11))
+    a.legend(fontsize=7.8, loc="upper right")
+    save(fig, out, "figureS1_training")
+
+    fig, ax = plt.subplots(figsize=(4.6, 3.3))
+    for s, color in zip(SEEDS, (BLUE, ORANGE, AQUA)):
+        g = t["test_froc"].query("seed == @s and images_component_over_half == 0 and fppi > 0 and max_foreground <= .05").sort_values("fppi")
+        ax.plot(g.fppi, 100 * g.sensitivity, color=color, lw=2, marker=SEED_MARK[s], ms=5, mec="white", label=f"Seed {s}")
+    ax.set(xscale="log", xlabel="False positives per test image", ylabel="Test sensitivity (%)", ylim=(0, None))
+    ax.xaxis.set_major_formatter(lambda v, _: f"{v:g}")
+    ax.legend(fontsize=7.8)
+    save(fig, out, "figureS2_froc")
+
+    fig, ax = plt.subplots(figsize=(5.2, 3.2))
+    for s, color in zip(SEEDS, (BLUE, ORANGE, AQUA)):
+        g = t["control_count"].query("seed == @s and control == 'fixed'")
+        x = np.array([1, 2, 3, 4, 6]) + {11: -.06, 17: 0, 29: .06}[s]
+        ax.vlines(x, g.ci_low, g.ci_high, color=color, lw=1.3, alpha=.6)
+        ax.plot(x, g.estimate, color=color, lw=2, marker=SEED_MARK[s], ms=6, mec="white", label=f"Seed {s}")
+    zero(ax, "y")
+    ax.set(xlabel="Gaussian blur sigma (canvas pixels)", ylabel="Target minus nearby\n(percentage points)", xticks=[1, 2, 3, 4, 6], ylim=(-103, 6))
+    ax.legend(fontsize=7.8, loc="upper right", bbox_to_anchor=(1, .93))
+    save(fig, out, "figureS3_defocus_dose")
+
+    fig, (a, b) = plt.subplots(1, 2, figsize=(7.2, 2.9), gridspec_kw=dict(wspace=.3))
+    for s, color, dx in zip(SEEDS, (BLUE, ORANGE, AQUA), (-.26, 0, .26)):
+        g = t["sensitivity_by_size"].query("seed == @s")
+        a.bar(np.arange(3) + dx, 100 * g.sensitivity, .24, color=color, label=f"Seed {s}")
+        e = t["effects_by_size"].query("seed == @s and family == 'defocus' and level == 5").reset_index(drop=True)
+        ok = e.images.fillna(0) >= 2
+        b.vlines((np.arange(3) + dx)[ok], e.ci_low[ok], e.ci_high[ok], color=color, lw=1.4)
+        for i in np.flatnonzero(e.n > 0):
+            marker(b, i + dx, e.estimate[i], color, SEED_MARK[s], size=6.5, filled=e.images[i] >= 10)
+            b.text(i + dx + .04, e.estimate[i] + 3.5, f"{int(e.n[i])}", fontsize=6.8, color=MUTED, va="center")
+    names = ["Small\n(up to 235 px²)", "Medium", "Large\n(over 703 px²)"]
+    a.set(title="A  Clean test sensitivity", xticks=range(3), xticklabels=names, ylabel="Sensitivity (%)")
+    b.set(title="B  Severe defocus effect", xticks=range(3), xticklabels=names, ylabel="Target minus nearby\n(percentage points)", ylim=(-106, 6))
+    zero(b, "y")
+    for ax in (a, b):
+        ax.grid(axis="x", visible=False)
+    a.legend(fontsize=7.8, loc="upper left")
+    save(fig, out, "figureS4_size")
+
+    fig, ax = plt.subplots(figsize=(6.4, 3.6))
+    y, ticks = 0, []
+    for f in FAMILIES:
+        for level in (2, 5):
+            for s in SEEDS:
+                r = t["peak_probability"].query("seed == @s and family == @f and level == @level").iloc[0]
+                yy = y - .22 * SEEDS.index(s)
+                ax.plot([r.ci_low, r.ci_high], [yy, yy], color=FAMILY[f], lw=1.5)
+                marker(ax, r.estimate, yy, FAMILY[f], SEED_MARK[s], size=5.5)
+            ticks.append((y - .22, f"{NAMES[f]}, {'moderate' if level == 2 else 'severe'}"))
+            y -= 1
+    zero(ax)
+    ax.set(yticks=[a for a, _ in ticks], yticklabels=[b for _, b in ticks], xlabel="Change in highest predicted probability inside the haemorrhage (target minus nearby)")
+    ax.grid(axis="y", visible=False)
+    ax.legend(handles=seed_handles(), fontsize=7.8, loc="center left", bbox_to_anchor=(0, .55))
+    save(fig, out, "figureS5_peak_probability")
+
+    fig, axes = plt.subplots(1, 3, figsize=(7.4, 2.9), sharey=True, gridspec_kw=dict(wspace=.08))
+    new = t["primary_effects_adjusted"]
+    old = t["superseded_first_run"]
+    for ax, f in zip(axes, FAMILIES):
+        for level, dx in ((2, 0), (5, 1)):
+            for s in SEEDS:
+                for frame, k, color in ((old.query("level == @level"), -.17, MUTED), (new[new.endpoint == str(level)], .17, FAMILY[f])):
+                    r = frame.query("seed == @s and family == @f").iloc[0]
+                    x = dx + k + .08 * (SEEDS.index(s) - 1)
+                    ax.plot([x, x], [r.ci_low, r.ci_high], color=color, lw=1.3)
+                    marker(ax, x, r.estimate, color, SEED_MARK[s], size=5.5)
+        zero(ax, "y")
+        ax.set(title=NAMES[f], xticks=[0, 1], xticklabels=["Moderate", "Severe"], ylim=(-104, 8), xlim=(-.45, 1.45))
+        ax.grid(axis="x", visible=False)
+    axes[0].set_ylabel("Target minus nearby\n(percentage points)")
+    fig.text(.5, -.03, "Grey: superseded first run. Colour: reported run.", ha="center", fontsize=8, color=MUTED)
+    save(fig, out, "figureS6_superseded_run")
+
+    h = t["historical_resnet18"]
+    fig, ax = plt.subplots(figsize=(4.2, 3))
+    x = np.arange(2)
+    for k, (col, color, name) in enumerate((("target_retained", BLUE, "On the haemorrhage"), ("nearby_retained", "#b5b5b5", "Nearby control"))):
+        v = 100 * h[col] / h.n
+        ax.bar(x + (k - .5) * .34, v, .31, color=color, label=name)
+        for i in x:
+            ax.text(i + (k - .5) * .34, v[i] + 1.5, f"{h[col][i]}/{h.n[i]}", ha="center", fontsize=7.8)
+    ax.set(xticks=x, xticklabels=["Moderate defocus", "Severe defocus"], ylabel="Haemorrhages still detected (%)", ylim=(0, 125), yticks=range(0, 101, 25))
+    ax.grid(axis="x", visible=False)
+    ax.legend(fontsize=7.8, ncols=2, loc="upper center")
+    save(fig, out, "figureS7_historical_detector")
+
+
+def operating_points(t, out):
+    d = t["operating_point_effects"].drop_duplicates(["seed", "tau", "level"], keep="first")
+    fig, axes = plt.subplots(1, 2, figsize=(7.2, 3), sharey=True, gridspec_kw=dict(wspace=.08))
+    for ax, level, title in zip(axes, (2, 5), ("A  Moderate defocus", "B  Severe defocus")):
+        for s, color in zip(SEEDS, (BLUE, ORANGE, AQUA)):
+            g = d[(d.seed == s) & (d.level == level)].sort_values("n")
+            ax.vlines(g.n, g.ci_low, g.ci_high, color=color, lw=1.4, alpha=.6)
+            ax.plot(g.n, g.estimate, color=color, lw=1.6, marker=SEED_MARK[s], ms=6.5, mec="white", mew=.8, label=f"Seed {s}")
+        zero(ax, "y")
+        ax.set(title=title, xlim=(0, 230), ylim=(-103, 6))
+    axes[0].set_ylabel("Target minus nearby\n(percentage points)")
+    fig.supxlabel("Eligible haemorrhages (more at looser false-positive limits)", fontsize=8.5, y=-.04)
+    axes[1].legend(loc="upper right", bbox_to_anchor=(1, .96), fontsize=7.8)
+    save(fig, out, "figure9_operating_points")
+
+
+def adequacy(t, out):
+    d = t["adequacy_effects"].query("rule == 'overlap'")
+    fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.9), sharey=True, gridspec_kw=dict(wspace=.08))
+    for ax, level, title in zip(axes, (2, 5), ("A  Moderate", "B  Severe")):
+        for i, f in enumerate(FAMILIES):
+            old = t["primary_effects_adjusted"].query("seed == 11 and family == @f")
+            new = d[d.family == f]
+            r, q = (x[x.endpoint.astype(str) == str(level)].iloc[0] for x in (old, new))
+            for e, dy, color in ((r, .15, MUTED), (q, -.15, FAMILY[f])):
+                ax.plot([e.ci_low, e.ci_high], [-i + dy] * 2, color=color, lw=1.8)
+                marker(ax, e.estimate, -i + dy, color, size=7)
+        zero(ax)
+        ax.set(title=title, xlim=(-105, 8))
+        ax.grid(axis="y", visible=False)
+    axes[0].set(yticks=[0, -1, -2], yticklabels=[NAMES[f] for f in FAMILIES], ylim=(-2.6, .6))
+    fig.supxlabel(DELTA, fontsize=8.5, y=-.05)
+    fig.legend(handles=[Line2D([], [], marker="o", color=MUTED, label="Reported seed 11 detector (epoch 1)"), Line2D([], [], marker="o", color=INK, mfc=INK, label="Coloured: same seed trained for 16 epochs")],
+               loc="upper center", ncols=2, bbox_to_anchor=(.5, -.09), fontsize=8)
+    save(fig, out, "figure11_longer_training")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--results", type=Path, default=ROOT / "results")
+    p.add_argument("--out", type=Path, default=ROOT / "figures")
+    a = p.parse_args()
+    t = {f.stem: pd.read_csv(f) for f in a.results.glob("*.csv")}
+    for draw in (workflow, baseline, forest, retention, severity, radius, matching, margin, supplementary):
+        draw(t, a.out)
+    operating_points(t, a.out)
+    if "adequacy_effects" in t:
+        adequacy(t, a.out)
+
+
+if __name__ == "__main__":
+    main()

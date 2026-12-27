@@ -1,0 +1,90 @@
+"""Checks that the published numbers, tables, figures and entry point agree. Needs no images or weights."""
+import json
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import make_figures  # noqa: E402
+import reproduce  # noqa: E402
+import reproduce_statistics as stats  # noqa: E402
+
+RESULTS = ROOT / "results"
+
+
+class Statistics(unittest.TestCase):
+    def test_main_endpoints_match_stored_table(self):
+        new = stats.primary(RESULTS).assign(endpoint=lambda d: d.endpoint.astype(str))
+        old = pd.read_csv(RESULTS / "primary_effects_adjusted.csv", dtype={"endpoint": str})
+        both = new.merge(old, on=["seed", "family", "endpoint"], suffixes=("", "_old"))
+        self.assertEqual(len(both), 27)
+        for c in ("n", "groups", "estimate", "ci_low", "ci_high", "family_low", "family_high"):
+            np.testing.assert_allclose(both[c], both[c + "_old"], atol=1e-9, err_msg=c)
+
+    def test_effects_follow_from_paired_counts(self):
+        o = pd.read_csv(RESULTS / "paired_outcomes.csv")
+        self.assertTrue((o[["both", "target_only", "nearby_only", "neither"]].sum(axis=1) == o.lesions).all())
+        e = pd.read_csv(RESULTS / "primary_effects_adjusted.csv", dtype={"endpoint": str})
+        e = e[e.endpoint != "5m2"].assign(level=lambda d: d.endpoint.astype(int)).merge(o, on=["seed", "family", "level"])
+        np.testing.assert_allclose(e.estimate, 100 * (e.target_only - e.nearby_only) / e.lesions, atol=1e-9)
+
+    def test_reported_claims(self):
+        e = pd.read_csv(RESULTS / "primary_effects_adjusted.csv", dtype={"endpoint": str})
+        level, change = e[e.endpoint != "5m2"], e[e.endpoint == "5m2"]
+        self.assertEqual(int((level.family_high < 0).sum()), 18)
+        self.assertEqual(int((change.family_high < -1e-9).sum()), 4)
+        c = pd.read_csv(RESULTS / "cohort_cascade.csv").set_index("seed")
+        self.assertEqual(c.detected.tolist(), [51, 42, 46])
+        self.assertEqual(c.eligible.tolist(), [51, 40, 42])
+
+    def test_rule_comparison_counts(self):
+        s = pd.read_csv(RESULTS / "rule_pairwise_adjusted.csv").status.value_counts()
+        self.assertEqual(s.to_dict(), dict(ok=324, few_clusters=63, one_group=42, no_common_cohort=21))
+
+    def test_interval_with_one_image_is_not_reported(self):
+        self.assertNotIn("ci_low", stats.interval([-100.0], [1], 0, 27))
+
+    def test_interval_covers_estimate(self):
+        r = stats.interval([-200.0, 0.0, -100.0, -300.0], [4, 2, 1, 3], 1, 27)
+        self.assertAlmostEqual(r["estimate"], -60)
+        self.assertTrue(r["family_low"] <= r["ci_low"] <= -60 <= r["ci_high"] <= r["family_high"])
+
+
+class Release(unittest.TestCase):
+    def test_tables_match_manifest(self):
+        reproduce.check()
+
+    def test_no_image_names_or_private_paths(self):
+        for f in [p for p in ROOT.rglob("*") if p.suffix in (".csv", ".json", ".md", ".svg", ".txt", ".cff")]:
+            text = f.read_text(errors="ignore")
+            self.assertIsNone(re.search(r"IDRI?D_\d\d|/home/|/root/|/Users/", text), f.name)
+
+    def test_protocol(self):
+        c = json.loads((ROOT / "configs/study_protocol.json").read_text())
+        self.assertEqual(len(c["data"]["selection_ids"]), 10)
+        cascade = pd.read_csv(RESULTS / "cohort_cascade.csv")
+        self.assertTrue((cascade.annotated == c["data"]["haemorrhages"]["test"]).all())
+
+    def test_missing_data_is_reported(self):
+        from idrid import validate
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(len(validate(d)), 81)
+            (Path(d) / "IDRiD_01.jpg").touch()
+            self.assertIn("haemorrhage mask 01 is missing", validate(d))
+
+    def test_figures_are_drawn(self):
+        t = {f.stem: pd.read_csv(f) for f in RESULTS.glob("*.csv")}
+        with tempfile.TemporaryDirectory() as d:
+            make_figures.forest(t, Path(d))
+            make_figures.operating_points(t, Path(d))
+            self.assertEqual(len(list(Path(d).glob("*"))), 6)
+
+
+if __name__ == "__main__":
+    unittest.main()

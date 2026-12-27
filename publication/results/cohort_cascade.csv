@@ -1,0 +1,4 @@
+seed,annotated,detected,detected_images,eligible,eligible_images,median_area_annotated,median_area_detected,median_area_eligible
+11,536,51,20,51,20,383.0,905.0,905.0
+17,536,42,20,40,19,383.0,585.0,572.0
+29,536,46,23,42,21,383.0,844.0,816.0

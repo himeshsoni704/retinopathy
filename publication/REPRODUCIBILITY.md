@@ -1,0 +1,46 @@
+# Reproducibility
+
+## 1. Statistics and figures (no data needed)
+
+```bash
+python publication/scripts/reproduce.py all
+```
+
+The intervals are recomputed with the bootstrap seeds of the original analysis. All 27 main rows and all 429 estimable matching-rule rows agree with the stored tables to rounding error. NumPy's `default_rng` keeps its stream between versions in practice, but this is not guaranteed. A future change would alter interval limits slightly and leave the estimates unchanged.
+
+## 2. Detector evaluation (needs data and a checkpoint)
+
+1. Obtain IDRiD as described in `DATA_AVAILABILITY.md`.
+2. Check the copy: `python publication/scripts/reproduce.py data --data /path/to/idrid`
+3. Obtain the checkpoints from the authors. The first eight characters of their SHA-256 values are in `configs/study_protocol.json`.
+4. Run, for example for seed 11:
+
+```bash
+python publication/scripts/evaluate_detector.py --data /path/to/idrid --checkpoint seed-11.pt \
+  --threshold 0.80 --out runs/publication-seed-11 --device cuda
+```
+
+The output folder holds per-photograph records. Keep it out of version control.
+
+## 3. Training (needs data and a GPU)
+
+The original runs used `python -m dr.blur_replication` followed by `python -m dr.blur_extension`, as in `scripts/run_blur_extension_audit_v2.sh`. That script also expects the archived ResNet-18 records, which are not public.
+
+GPU training is not deterministic. New training will give different weights, thresholds and cohorts, so results will differ in size. The seeds fix sampling order and initialization of the decoder only.
+
+## Environment
+
+| | Reported runs | Analysis checked with |
+|---|---|---|
+| Python | 3.12.3 | see `environment/tested.json` |
+| PyTorch, torchvision | 2.14.1, 0.29.2 | |
+| NumPy, SciPy, pandas | 2.5.3, 1.18.1, 3.0.5 | |
+| scikit-learn, Pillow | 1.9.1, 12.3.0 | |
+| OpenCV | Not used | |
+| System | Linux, NVIDIA RTX 4500 Ada | Linux, 4 CPU cores |
+
+## Known limits
+
+- The stored protocol of the reported run names the code of an earlier commit (`eddc1f3`). The results carry the hash of `513cefe`.
+- The checkpoint of the older ResNet-18 detector is lost. Its results rest on stored records.
+- The figure with example photographs is not included here.

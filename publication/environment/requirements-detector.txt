@@ -8,3 +8,5 @@ scikit-learn==1.9.1
 Pillow==12.3.0
 # Only for the feature pyramid network in scripts/detectors.py
 timm==1.0.32
+# Only for scripts/refined_masks.py
+opencv-python-headless==5.1.0.95

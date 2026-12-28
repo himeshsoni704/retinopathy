@@ -2,6 +2,8 @@
 
 **IDRiD.** The study uses the segmentation subset of the Indian Diabetic Retinopathy Image Dataset (Porwal et al., *Data* 2018, 3(3):25, https://doi.org/10.3390/data3030025). The copy used here was Zenodo record 17219542, whose page states CC BY 4.0. Download it from the source and cite the dataset. This repository holds no IDRiD image or mask.
 
+**Refined IDRiD.** The annotation check uses the masks of Chankhachon et al. (*Data* 2026, 11(2):30), Zenodo record 18676805 (https://doi.org/10.5281/zenodo.18676805), whose page states CC BY 4.0. The first version of that record, 17615903, holds only the training part. No refined image or mask is included here.
+
 Any folder layout works if the original file names are kept (`IDRiD_01.jpg`, `IDRiD_01_HE.tif`, `IDRiD_01_MA.tif`).
 
 **Tables in `results/`.** These hold totals per photograph or per group. Photographs are labelled C01, C02 and so on, in order. There are no coordinates, lesion identifiers or images. The labels are not a secret code, because the test photographs are public, but they are not needed for the analysis.

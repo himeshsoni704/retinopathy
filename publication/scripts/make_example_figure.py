@@ -13,6 +13,7 @@ from PIL import Image
 from scipy import ndimage as ndi
 
 from figstyle import FAMILY, FAMILIES, NAMES, plt, save
+import idrid  # noqa: F401  Puts the repository root on the import path.
 from dr.blur_evidence import spatial
 from dr.images import degrade, seed_for
 from dr.local_blur import apply_disk, control_center

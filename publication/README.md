@@ -42,6 +42,7 @@ The release reproduces the **analysis of stored results**. It does not by itself
 | `scripts/train_longer_detector.py` | Exploratory longer training |
 | `scripts/detectors.py`, `converged_analysis.py`, `converged_summary.py` | Training and testing of the 16-epoch detectors with region scoring and tissue-matched controls |
 | `scripts/baseline_diagnosis.py` | Pixel-threshold against region scoring of the same maps |
+| `scripts/refined_masks.py`, `refined_summary.py` | Alignment of the refined IDRiD masks and comparison of the two versions |
 | `scripts/robust_inference.py` | Million-draw bootstrap, studentized and jackknife intervals, exchange test |
 | `scripts/export_*.py` | How the authors made the public tables from private records |
 | `results/` | Aggregate and per-image tables; see `results/README.md` |

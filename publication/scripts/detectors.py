@@ -17,6 +17,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+import idrid  # noqa: F401  Puts the repository root on the import path.
 from dr import blur_replication as rep
 
 EPOCHS = 16
@@ -110,6 +111,7 @@ def train(arch, seed, images, imagenet, out, device="cpu", threads=None):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--data", required=True, help="Folder with the extracted IDRiD segmentation subset")
+    p.add_argument("--refined", help="Folder written by refined_masks.py. Trains on the refined masks.")
     p.add_argument("--arch", choices=["unet34", "fpn50"], required=True)
     p.add_argument("--imagenet", required=True, help="ImageNet weights of the encoder")
     p.add_argument("--seed", type=int, default=11)
@@ -125,6 +127,8 @@ def main():
     for k in DEVELOPMENT:
         if k not in SELECT:
             photo, masks = canvas(files[k], k)
+            if a.refined:
+                masks = np.load(Path(a.refined) / f"canvas_{k:02d}.npz")["masks"]
             masks = np.asarray(masks, bool)
             images.append((np.asarray(photo), masks, lesion_points(*components(masks[1]))))
     train(a.arch, a.seed, images, a.imagenet, a.out, a.device)

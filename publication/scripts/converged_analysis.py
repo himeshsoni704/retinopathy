@@ -167,7 +167,7 @@ def degraded_near(photo, im, family, level, seed, centers, whole):
 
 
 def study(job):
-    k, files, arch, checkpoint, cuts, out = job
+    k, files, arch, checkpoint, cuts, out, short = job
     target = out / f"photograph-{k}.json"
     if target.exists():
         return
@@ -187,7 +187,7 @@ def study(job):
         for rule in RULES:
             h = match(found, pairs, truth, area, c["cut"], rule)
             clean.append(dict(limit=int(limit), rule=rule, hits=len(h), fp=false_positives(found, h, c["cut"]), annotated=n))
-            if int(limit) in TESTED:
+            if int(limit) in (TESTED[:1] if short else TESTED):
                 hit[int(limit), rule] = h
     # Ranked regions for the precision-recall curve.
     ranked = []
@@ -196,7 +196,7 @@ def study(job):
         ranked += [dict(rule=rule, score=float(found[2][j]), correct=j in h) for j in range(1, len(found[1]))]
     whole = {(f, l): np.asarray(degrade(photo, f, l, np.random.default_rng(seed_for("motion-whole", k)))) for f in FAMILIES for l in LEVELS}
     globals_ = []
-    for (f, l), view in whole.items():
+    for (f, l), view in ({} if short else whole).items():
         g = regions(Maps(net, view).clean)
         gp = overlaps(truth, g[0])
         for (limit, rule), h in hit.items():
@@ -212,7 +212,7 @@ def study(job):
         near = control_center(field, clear, center, R) if field[center] > R else None
         if near is None:
             continue
-        same, gap = matched_controls(im, masks.any(0), field, clear, center, a)
+        same, gap = matched_controls(im, masks.any(0), field, clear, center, a, 0 if short else 3)
         arms = [("target", center), ("nearby", near)] + [("matched", c) for c, _ in same]
         for f in FAMILIES:
             seed = seed_for("motion-v1", f"IDRID_{k}", a)
@@ -235,6 +235,17 @@ def study(job):
     print(k, len(views), flush=True)
 
 
+class Saved:
+    """Photograph and masks written by refined_masks.py."""
+
+    def __init__(self, folder, k):
+        self.file = Path(folder) / f"canvas_{k:02d}.npz"
+
+    def __call__(self, k):
+        with np.load(self.file) as z:
+            return Image.fromarray(z["im"]), z["masks"]
+
+
 def selection_item(job):
     k, files, arch, checkpoint = job
     torch.set_num_threads(1)
@@ -246,26 +257,29 @@ def selection_item(job):
     return truth, found, overlaps(truth, found[0]), np.bincount(truth.ravel(), minlength=n + 1)
 
 
-def run(files, arch, checkpoint, out, workers):
+def run(files, arch, checkpoint, out, workers, short=False):
+    """A short run tests only the limit of 1 and the nearby control. It is used for the refined masks."""
     out.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(workers, mp_context=mp.get_context("spawn")) as pool:
         if not (out / "cuts.json").exists():
             items = list(pool.map(selection_item, [(k, files[k], arch, checkpoint) for k in sorted(SELECT)]))
             (out / "cuts.json").write_text(json.dumps(select_cuts(items), indent=1))
         cuts = json.loads((out / "cuts.json").read_text())
-        list(pool.map(study, [(k, files[k], arch, checkpoint, cuts, out) for k in TEST]))
+        list(pool.map(study, [(k, files[k], arch, checkpoint, cuts, out, short) for k in TEST]))
     return cuts
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--data", required=True, help="Folder with the extracted IDRiD segmentation subset")
+    source = p.add_mutually_exclusive_group(required=True)
+    source.add_argument("--data", help="Folder with the extracted IDRiD segmentation subset")
+    source.add_argument("--refined", help="Folder written by refined_masks.py. Runs the short version; copy cuts.json into --out first to keep the score cuts.")
     p.add_argument("--arch", choices=["unet34", "fpn50"], required=True)
     p.add_argument("--checkpoint", required=True)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--workers", type=int, default=4)
     a = p.parse_args()
-    print(json.dumps(run(locate(a.data), a.arch, a.checkpoint, a.out, a.workers), indent=1))
+    print(json.dumps(run({k: Saved(a.refined, k) for k in SELECT | set(TEST)} if a.refined else locate(a.data), a.arch, a.checkpoint, a.out, a.workers, bool(a.refined)), indent=1))
 
 
 if __name__ == "__main__":

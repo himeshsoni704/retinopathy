@@ -27,6 +27,8 @@
   "paired_outcomes.csv": "1273d54531eea9fe2d2f709a817af2ef512f2145f3ee78427c6fa0523b6c2a59",
   "peak_probability.csv": "188b0cbbbf79cd90ebe7d219dd5be56539ed33d7ad136a4cdb764ec51fa0d27f",
   "primary_effects_adjusted.csv": "9f89b084596c7e53d211347956b575b5712be53cd367479e255ed9e983e7fed4",
+  "refined_effects.csv": "5e31840bb32056b45ec35b7eac08a11842da316e4c165c321520a11ba04c1368",
+  "refined_mask_agreement.csv": "e9c24e52e8e9adc18da21c4b39d860c01f3c4df77bfa9236ee972fe8fa8a2d99",
   "robust_intervals.csv": "e57ace8ac3cef50e55dba33e33aa5591d7afa4701a5a77308d74d7a67e9c6d02",
   "rule_effects.csv": "3074ead3160bcc0478875f038237a268f9e84122c20ac3d6726b0aa73c3f8fd4",
   "rule_pairwise_adjusted.csv": "795d164ff5bca7dbb52616ac7d56b7dde58a1920370691425313919ec086cd82",

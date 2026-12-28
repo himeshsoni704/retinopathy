@@ -30,6 +30,8 @@ Effects are target minus nearby, in percentage points. A negative value means mo
 | `paired_outcomes.csv` | Both kept, target only, nearby only, neither; false positives and pixel change |
 | `peak_probability.csv` | Change in highest probability |
 | `primary_effects_adjusted.csv` | 27 main endpoints with 95% and adjusted intervals (archived table) |
+| `refined_effects.csv` | Target minus nearby differences when scored with the original and the refined masks, and for a U-Net trained on the refined masks |
+| `refined_mask_agreement.csv` | Original against refined IDRiD haemorrhage masks, by partition |
 | `robust_intervals.csv` | 27 main endpoints: 1,000,000-draw bootstrap, spread of 10,000-draw limits, studentized bootstrap, jackknife and exchange test |
 | `rule_effects.csv` | Effects within each rule |
 | `rule_pairwise_adjusted.csv` | 450 matching-rule comparisons (archived table) |

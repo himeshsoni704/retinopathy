@@ -38,6 +38,8 @@ python publication/scripts/converged_summary.py --help
 
 `detectors.py` trains one architecture and seed, `converged_analysis.py` tests one checkpoint, and `converged_summary.py` joins the runs into the `converged_*.csv` tables. The feature pyramid network also needs the `timm` package and its ResNeXt-50 ImageNet weights. The reported runs used four CPU cores with 16-bit brain floating point; about 25 minutes of training for each detector. These checkpoints are not distributed here.
 
+For the refined masks, extract `Train.tar` and `Test.tar` from https://doi.org/10.5281/zenodo.18676805, run `refined_masks.py`, copy the `cuts.json` of the original run into a new output folder, run `converged_analysis.py --refined`, and join the runs with `refined_summary.py`.
+
 `robust_inference.py` needs no images. It rebuilds `robust_intervals.csv` from `clusters_primary_shared.csv`.
 
 ## Environment

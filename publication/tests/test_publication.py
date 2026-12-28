@@ -129,6 +129,18 @@ class Revision(unittest.TestCase):
         self.assertTrue((e.estimate[e.rule.isin(["overlap", "iou25"])] < 0).all())
         self.assertEqual(set(zip(e.arch, e.seed)), set(zip(c.arch, c.seed)))
 
+    def test_refined_mask_tables(self):
+        e = pd.read_csv(RESULTS / "refined_effects.csv")
+        key = ["arch", "seed", "rule", "family", "level"]
+        same = e[(e.training_masks == "original") & (e.scoring_masks == "original")]
+        c = pd.read_csv(RESULTS / "converged_effects.csv").query("limit == 1 and control == 'nearby'")
+        both = same.merge(c, on=key)
+        self.assertEqual(len(both), len(same))
+        np.testing.assert_allclose(both.estimate_x, both.estimate_y)
+        main = e[e.rule.isin(["overlap", "iou25"])]
+        self.assertTrue((main.ci_high < 0).all())
+        self.assertGreater(pd.read_csv(RESULTS / "refined_mask_agreement.csv").set_index("partition").pooled_iou["test"], .95)
+
     def test_average_precision_on_known_ranking(self):
         import converged_summary
         ranked = pd.DataFrame(dict(score=[3., 2., 1.], correct=[1, 0, 1]))

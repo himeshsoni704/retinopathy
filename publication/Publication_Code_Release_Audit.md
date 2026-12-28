@@ -7,7 +7,7 @@
 | Base commit | `ca075f456b572086a64c36a661ce18edcfc4cbf5` (the branch head before this work, unchanged since) |
 | Last commit that changed code, tests, tables or figures | `9168630241cbb5823ead35fa0f35ea1a71bbc65c` |
 | Pull request | https://github.com/himeshsoni704/retinopathy/pull/2 |
-| Files outside `publication/` changed by this work | 0 |
+| Files outside `publication/` changed by this work, apart from three `research50/` files merged from `main` | 0 |
 
 The branch already existed at the base commit. No history was rewritten, nothing was force-pushed, and `main` and the other branches were left alone.
 
@@ -21,6 +21,8 @@ The branch already existed at the base commit. No history was rewritten, nothing
 | `0a58b87` | Add publication figures |
 | `78996ca` | Add publication documentation |
 | `9168630` | Add exploratory longer-trained detector results |
+| `bec8beb` | Add publication code release audit |
+| `6a0a1c5` | Merge main into the release branch, keeping the research training code |
 
 ## Files added
 
@@ -82,6 +84,6 @@ A text search found no credentials. Notebooks name two token variables but hold 
 1. A licence. `LICENSE_PENDING.md` explains the choices; no licence is in force until one is added.
 2. Names, order and identifiers in `CITATION.cff`.
 3. Whether to share the checkpoints and the per-lesion records.
-4. How to settle the conflicts with `main` in `README.md` and `dr/training.py`. They come from the earlier research history, not from this work.
+4. The choice of `dr/training.py` and `README.md`. `main` was merged into this branch and the branch versions were kept provisionally. The pull request says what `main` would lose and how to reverse it.
 5. Merging the pull request, then making a tagged release with a DOI.
 

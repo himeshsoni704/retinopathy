@@ -4,6 +4,10 @@ Effects are target minus nearby, in percentage points. A negative value means mo
 
 | File | Content |
 |---|---|
+| `adequacy_clean.csv` | Longer-trained detector, clean performance |
+| `adequacy_effects.csv` | Longer-trained detector, exploratory |
+| `adequacy_global.csv` | Longer-trained detector, extra views |
+| `adequacy_training.csv` | Longer-trained detector, loss by epoch |
 | `clusters_defocus_levels.csv` | Per-photograph sums for each strength and radius |
 | `clusters_pairwise_rules.csv` | Per-photograph sums for the rule comparisons |
 | `clusters_primary.csv` | Per-photograph sums for the main endpoints |

@@ -102,7 +102,9 @@ def main():
     points = rep.choose(rep.totals(rows))
     torch.save(net.state_dict(), a.out / "final.pt")
     (a.out / "points.json").write_text(json.dumps(dict(history=history, points=points), indent=1, default=float))
-    print("Threshold at 1 false positive per image:", next(p["tau"] for p in points if p["budget"] == 1))
+    for p in points:
+        print(f'Limit {p["budget"]:g}: threshold {p["tau"]:g}, selection sensitivity {p["sensitivity"]:.3f}')
+    print("A threshold above 1 means that no grid value met the limit. The paper used the limits of 2 and 8 for this detector.")
 
 
 if __name__ == "__main__":

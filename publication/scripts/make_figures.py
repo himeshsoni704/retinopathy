@@ -333,7 +333,7 @@ def operating_points(t, out):
 
 
 def adequacy(t, out):
-    d = t["adequacy_effects"].query("rule == 'overlap'")
+    d = t["adequacy_effects"].query("rule == 'overlap' and limit == 2")
     fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.9), sharey=True, gridspec_kw=dict(wspace=.08))
     for ax, level, title in zip(axes, (2, 5), ("A  Moderate", "B  Severe")):
         for i, f in enumerate(FAMILIES):
@@ -348,7 +348,7 @@ def adequacy(t, out):
         ax.grid(axis="y", visible=False)
     axes[0].set(yticks=[0, -1, -2], yticklabels=[NAMES[f] for f in FAMILIES], ylim=(-2.6, .6))
     fig.supxlabel(DELTA, fontsize=8.5, y=-.05)
-    fig.legend(handles=[Line2D([], [], marker="o", color=MUTED, label="Reported seed 11 detector (epoch 1)"), Line2D([], [], marker="o", color=INK, mfc=INK, label="Coloured: same seed trained for 16 epochs")],
+    fig.legend(handles=[Line2D([], [], marker="o", color=MUTED, label="Reported seed 11 detector (epoch 1, threshold 0.80)"), Line2D([], [], marker="o", color=INK, mfc=INK, label="Coloured: same seed, 16 epochs, threshold 0.999")],
                loc="upper center", ncols=2, bbox_to_anchor=(.5, -.09), fontsize=8)
     save(fig, out, "figure11_longer_training")
 

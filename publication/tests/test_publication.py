@@ -86,5 +86,17 @@ class Release(unittest.TestCase):
             self.assertEqual(len(list(Path(d).glob("*"))), 6)
 
 
+class LongerTraining(unittest.TestCase):
+    def test_exploratory_detector_tables(self):
+        clean = pd.read_csv(RESULTS / "adequacy_clean.csv")
+        self.assertTrue((clean.images == 27).all() and (clean.annotated == 536).all())
+        effects = pd.read_csv(RESULTS / "adequacy_effects.csv", dtype={"endpoint": str})
+        counted = effects.dropna(subset=["target_kept"])
+        np.testing.assert_allclose(counted.estimate, 100 * (counted.target_kept - counted.nearby_kept) / counted.n)
+        whole = pd.read_csv(RESULTS / "adequacy_global.csv")
+        hits = clean.query("limit == 2 and rule == 'overlap'").hits.item()
+        self.assertTrue((whole.clean_detections == hits).all())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,10 @@
 {
  "note": "SHA-256 of every published table",
  "files": {
+  "adequacy_clean.csv": "4efd7f7b2053c331683f818c46d14acb82ca8a3df8de7977f81f40ee142ba155",
+  "adequacy_effects.csv": "7b0c038e3adbb21c9dd0f1828662413313945bbae3d0b4526769348882b6b06b",
+  "adequacy_global.csv": "e74bed857252f821fd8e2d99fca5a2353e703ced31390e97078cf38b0f2bdaa2",
+  "adequacy_training.csv": "6b4d198f01d922330901751403d2061abc696a5c8f1d97c55211c232cfe1cca4",
   "clusters_defocus_levels.csv": "2e8b4fd39b569d31bdabc08d09e87e982d864843e3a236d76d004bb839efdd9e",
   "clusters_pairwise_rules.csv": "c86c410da031941b2a357195460da6ba5489e5e27d13cd8be8c333fb4c60fbce",
   "clusters_primary.csv": "79a83466574a1562eb42bdefe394c681fe2bc586125844d672430da31786e8c2",

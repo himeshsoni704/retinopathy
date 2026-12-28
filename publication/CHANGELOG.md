@@ -1,5 +1,12 @@
 # Changelog
 
+## Revision, 28 December 2026
+
+- Added small-cluster checks of the 27 main intervals.
+- Added a diagnosis of the low sensitivity: raising the pixel threshold discards most haemorrhages that ranking whole regions keeps.
+- Added exploratory detectors trained for 16 epochs, in two architectures, with stricter matching, tissue-matched controls, lesion-level precision-recall and whole-image degradation.
+- Renumbered figures. Retention, radius, looser limits and the first longer-training check moved to the supplement (S8 to S11). The main results tables are unchanged.
+
 ## Release candidate, 27 December 2026
 
 - Added this folder on top of commit `ca075f4`. No existing file in the repository was changed.

@@ -12,4 +12,7 @@ All settings are in `configs/study_protocol.json`.
 8. **Outcome.** Percentage still detected in the target view minus percentage still detected in the nearby view.
 9. **Uncertainty.** 10,000 resamples of whole photographs; Bonferroni adjustment for 27 main endpoints and, separately, 450 matching-rule comparisons; leave-one-out and jackknife checks.
 
+10. **Small-cluster checks.** 1,000,000 resamples, a studentized bootstrap, a jackknife and an exchange test that swaps target and nearby for whole photographs.
+11. **Detectors trained for 16 epochs (exploratory).** Final weights; regions at a pixel threshold of 0.5 ranked by summed probability; any overlap and IoU of 0.25; nearby and tissue-matched controls.
+
 The outcome is conditional on clean detection. It is not a sensitivity.

@@ -20,9 +20,11 @@ This takes about a minute on a laptop. It checks the tables, recomputes the inte
 
 | Result | From this folder alone | Also needs |
 |---|---|---|
-| Main effects and intervals (Table 3, Figures 4 and 6) | Yes | |
-| Matching rules, 450 comparisons (Figure 8) | Yes | |
-| Radius and strength (Figure 7, S3) | Yes | |
+| Main effects and intervals (Table 3, Figures 4 and 5) | Yes | |
+| Matching rules, 450 comparisons (Figure 6) | Yes | |
+| Small-cluster checks of the 27 main intervals (Table S18) | Yes | |
+| Detectors trained for 16 epochs (Figures 8 and 9, Tables S19 to S23) | Figures redrawn from aggregate tables | IDRiD images and ImageNet weights to train and test again |
+| Radius and strength (Figures S9 and S3) | Yes | |
 | Other figures and tables | Redrawn from stored aggregate tables | Per-lesion records to rebuild the tables |
 | Detector predictions | No | IDRiD images and the authors' checkpoints |
 | Detector training | No | IDRiD images, ImageNet weights, a GPU |
@@ -38,6 +40,9 @@ The release reproduces the **analysis of stored results**. It does not by itself
 | `scripts/make_figures.py` | All figures except the example photograph |
 | `scripts/evaluate_detector.py` | Paired test with a supplied checkpoint and local IDRiD copy |
 | `scripts/train_longer_detector.py` | Exploratory longer training |
+| `scripts/detectors.py`, `converged_analysis.py`, `converged_summary.py` | Training and testing of the 16-epoch detectors with region scoring and tissue-matched controls |
+| `scripts/baseline_diagnosis.py` | Pixel-threshold against region scoring of the same maps |
+| `scripts/robust_inference.py` | Million-draw bootstrap, studentized and jackknife intervals, exchange test |
 | `scripts/export_*.py` | How the authors made the public tables from private records |
 | `results/` | Aggregate and per-image tables; see `results/README.md` |
 | `configs/study_protocol.json` | All settings |
@@ -47,7 +52,7 @@ The model, degradations and matching live in the main package: `dr/blur_replicat
 
 ## Please read before use
 
-- The detectors are weak: 7.8% to 9.5% sensitivity at the main threshold.
+- The three detectors of the main analysis are weak: 7.8% to 9.5% sensitivity at the main threshold. The later 16-epoch detectors are better, exploratory and tested on the same photographs.
 - The three seeds share all images and are not independent patient samples.
 - The 27 main endpoints were defined after the experiments.
 - There is no external validation and no clinical evaluation. This is not a medical device.

@@ -28,6 +28,18 @@ The original runs used `python -m dr.blur_replication` followed by `python -m dr
 
 GPU training is not deterministic. New training will give different weights, thresholds and cohorts, so results will differ in size. The seeds fix sampling order and initialization of the decoder only.
 
+## 4. Detectors trained for 16 epochs (needs data)
+
+```bash
+python publication/scripts/detectors.py --help
+python publication/scripts/converged_analysis.py --help
+python publication/scripts/converged_summary.py --help
+```
+
+`detectors.py` trains one architecture and seed, `converged_analysis.py` tests one checkpoint, and `converged_summary.py` joins the runs into the `converged_*.csv` tables. The feature pyramid network also needs the `timm` package and its ResNeXt-50 ImageNet weights. The reported runs used four CPU cores with 16-bit brain floating point; about 25 minutes of training for each detector. These checkpoints are not distributed here.
+
+`robust_inference.py` needs no images. It rebuilds `robust_intervals.csv` from `clusters_primary_shared.csv`.
+
 ## Environment
 
 | | Reported runs | Analysis checked with |

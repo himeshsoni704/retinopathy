@@ -1,0 +1,57 @@
+# External test protocol
+
+Written on 28 December 2026, before any DDR or TJDR image, mask or result was opened in this project. Changes after this commit must be listed at the end with their date and reason.
+
+## Question
+
+Do the location effects found on 27 IDRiD photographs hold on photographs that nobody in the project has seen, taken elsewhere with other cameras?
+
+## Data
+
+| Set | Use | Split |
+|---|---|---|
+| DDR, lesion segmentation part (Li et al. 2019, https://doi.org/10.1016/j.ins.2019.06.011, CC BY-NC-SA 4.0) | Main external test | Published test split, 225 images expected |
+| TJDR (Mao et al. 2023, https://arxiv.org/abs/2312.15389) | Second external test, never used for training or thresholds | Published test split, 113 images expected |
+| DDR training and validation splits (383 and 149 images expected) | Validation: secondary score cuts and model choice. Training: part B only | Published splits |
+
+Exact duplicates between sets (same file hash or same small grey thumbnail) are removed from the test sets and counted. Images whose mask cannot be read or does not match the image size are excluded and listed. Nothing else is excluded. An image without haemorrhages stays in the count of false positives.
+
+## Part A. Current detectors, unchanged
+
+- **Detectors.** The six 16-epoch detectors (U-Net and feature pyramid network, seeds 11, 17 and 29) with their stored weights.
+- **Main score cut.** The cut chosen on the 10 IDRiD selection images for 1 false positive per image. It is not adjusted to the new data.
+- **Preparation, detection and matching.** As in the paper: 1536-pixel canvas, regions at a pixel threshold of 0.5, summed probability as score, one-to-one matching. A haemorrhage is one 4-connected component of the mask on the canvas.
+- **Views.** Defocus, motion and contrast at the moderate and severe levels, in a disk of 48 pixels on the haemorrhage, at the nearby location, and at the single best tissue-matched location (96 to 192 pixels away). Fewer controls are used than on IDRiD to limit computing time.
+- **Sampling.** If more than 10 haemorrhages in an image are detected and have a valid control, 10 are drawn at random with a fixed seed.
+
+### Main outcome
+
+Percentage still detected in the target view minus percentage still detected at the tissue-matched location, at an intersection over union of at least 0.25, averaged over the six detectors. There are six main endpoints: three degradations at two levels, on DDR.
+
+### Analysis
+
+- Whole images are resampled 100,000 times. One draw is used for all detectors, so their dependence is kept.
+- Bonferroni adjustment for the six endpoints. An endpoint counts as confirmed if its adjusted interval lies below zero.
+- The same endpoints on TJDR form a second family of six, reported next to DDR whatever the result on DDR.
+- If fewer than 10 images contribute to an endpoint for any detector, that endpoint is reported as not interpretable.
+
+### Secondary
+
+Each detector alone; any overlap; the nearby control; severe minus moderate; score cuts set again on the DDR validation images for limits of 1 and 4 false positives per image; clean sensitivity, false positives per image, lesion-level average precision and pixel-level average precision.
+
+## Part B. Stronger detectors
+
+- **Training data.** The 43 IDRiD training images and the DDR training split. TJDR is not used.
+- **Models.** The same two architectures with ImageNet encoders, a longer schedule, and flips, right-angle turns and scaling. No blur, contrast or brightness augmentation, because these would train the detector on the degradations under test.
+- **Choices.** The recipe, the final model and the score cuts are fixed on the DDR validation split. The DDR and TJDR test splits are run once with the result.
+- **Order.** Part A on the test sets is finished before any Part B model is run on them.
+- **Benchmark.** Pixel-level average precision for haemorrhages is compared with published DDR test scores. A detector that does not reach them is described as below the published level.
+- **Analysis.** As in part A. TJDR is the external test for these detectors, because DDR images from the same source are in their training data.
+
+## Reporting
+
+All endpoints are reported, whatever their direction. The IDRiD results are not changed. The external result does not make the study clinical: the degradation stays synthetic.
+
+## Changes after this commit
+
+None.

@@ -124,7 +124,7 @@ def retention(t, out):
     axes[0].text(.42, 88, "nearby control", fontsize=8, color=MUTED)
     axes[0].text(.05, 8, "on the\nhaemorrhage", fontsize=8)
     axes[2].legend(handles=seed_handles(), loc="upper right", bbox_to_anchor=(1.03, .84), fontsize=7.8)
-    save(fig, out, "figure5_retention")
+    save(fig, out, "figureS8_retention")
 
 
 def severity(t, out):
@@ -148,7 +148,7 @@ def severity(t, out):
     ax.grid(axis="y", visible=False)
     ax.legend(handles=[Line2D([], [], color=MUTED, lw=7, alpha=.3, label="Range when one image is left out"), Line2D([], [], color=INK, lw=2.2, label="Adjusted bootstrap interval"),
                        Line2D([], [], color=MUTED, lw=1.2, label="Adjusted jackknife t interval")], loc="upper center", bbox_to_anchor=(.42, -.17), ncols=3, fontsize=7.8)
-    save(fig, out, "figure6_severity")
+    save(fig, out, "figure5_severity")
 
 
 def radius(t, out):
@@ -170,7 +170,7 @@ def radius(t, out):
     axes[0].set_ylabel("Target minus nearby\n(percentage points)")
     fig.supxlabel("Disk radius, as a multiple of the haemorrhage's equivalent radius", fontsize=8.5, y=-.04)
     axes[0].legend(loc="lower left", fontsize=7.8)
-    save(fig, out, "figure7_radius")
+    save(fig, out, "figureS9_radius")
 
 
 def matching(t, out):
@@ -195,7 +195,7 @@ def matching(t, out):
     axes[1].set_xlabel(DELTA)
     fig.legend(handles=[Line2D([], [], marker="o", color=BLUE, label="Moderate defocus"), Line2D([], [], marker="o", color=ORANGE, label="Severe defocus"),
                         Line2D([], [], marker="o", color=MUTED, mfc="white", ls="none", label="Fewer than 10 images")], loc="upper center", ncols=3, bbox_to_anchor=(.5, -.05), fontsize=8)
-    save(fig, out, "figure8_matching_rules")
+    save(fig, out, "figure6_matching_rules")
 
 
 def margin(t, out):
@@ -212,7 +212,7 @@ def margin(t, out):
         ax.grid(axis="x", visible=False)
     axes[0].set_ylabel("Haemorrhages still detected\nafter moderate degradation (%)")
     axes[2].legend(handles=seed_handles(), loc="lower right", fontsize=7.8)
-    save(fig, out, "figure10_margin")
+    save(fig, out, "figure7_margin")
 
 
 def supplementary(t, out):
@@ -329,7 +329,7 @@ def operating_points(t, out):
     axes[0].set_ylabel("Target minus nearby\n(percentage points)")
     fig.supxlabel("Eligible haemorrhages (more at looser false-positive limits)", fontsize=8.5, y=-.04)
     axes[1].legend(loc="upper right", bbox_to_anchor=(1, .96), fontsize=7.8)
-    save(fig, out, "figure9_operating_points")
+    save(fig, out, "figureS10_operating_points")
 
 
 def adequacy(t, out):
@@ -350,7 +350,69 @@ def adequacy(t, out):
     fig.supxlabel(DELTA, fontsize=8.5, y=-.05)
     fig.legend(handles=[Line2D([], [], marker="o", color=MUTED, label="Reported seed 11 detector (epoch 1, threshold 0.80)"), Line2D([], [], marker="o", color=INK, mfc=INK, label="Coloured: same seed, 16 epochs, threshold 0.999")],
                loc="upper center", ncols=2, bbox_to_anchor=(.5, -.09), fontsize=8)
-    save(fig, out, "figure11_longer_training")
+    save(fig, out, "figureS11_longer_training")
+
+
+ARCH = {"unet34": "U-Net", "fpn50": "FPN"}
+
+
+def scoring(t, out):
+    """Pixel threshold against region score, on the same probability maps."""
+    fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.9), gridspec_kw=dict(wspace=.28))
+    colors, names = {"sensitivity_pixel_threshold": ORANGE, "sensitivity_region_score": BLUE}, {"sensitivity_pixel_threshold": "Raise the pixel threshold", "sensitivity_region_score": "Rank regions by score"}
+    d = t["baseline_diagnosis"].query("partition == 'test'")
+    for m, color in colors.items():
+        for (arch, _), g in d[d.measure == m].groupby(["arch", "seed"]):
+            axes[0].plot(g.rate, 100 * g.value, color=color, lw=1.6, ls="-" if arch == "unet34" else (0, (4, 2)), marker="o", ms=4)
+    axes[0].set(xscale="log", xlabel="False positives per test image", ylabel="Haemorrhages detected (%)", title="A  Same maps, two scorings", ylim=(0, None))
+    axes[0].set_xticks([.5, 1, 2, 4, 8], ["0.5", "1", "2", "4", "8"])
+    axes[0].minorticks_off()
+    e = t["scoring_by_epoch"]
+    e = e[e.rate.isin([1, 2, 4, 8])]
+    for m, color in colors.items():
+        g = e[e.measure == m].groupby("epoch").value.mean()
+        axes[1].plot(g.index, 100 * g.to_numpy(), color=color, lw=1.8, marker="o", ms=5)
+    axes[1].set(xlabel="Epoch (U-Net, seed 17)", ylabel="Mean selection sensitivity (%)", title="B  Effect on checkpoint choice", ylim=(0, None))
+    axes[1].set_xticks(sorted(e.epoch.unique()))
+    fig.legend(handles=[Line2D([], [], color=c, lw=1.8, marker="o", ms=5, label=names[m]) for m, c in colors.items()]
+               + [Line2D([], [], color=MUTED, lw=1.6, label="U-Net"), Line2D([], [], color=MUTED, lw=1.6, ls=(0, (4, 2)), label="FPN")],
+               loc="upper center", ncols=4, bbox_to_anchor=(.5, -.02), fontsize=8)
+    save(fig, out, "figure8_scoring")
+
+
+def converged(t, out, limit=1, name="figure9_converged"):
+    d = t["converged_effects"].query("control == 'matched' and limit == @limit")
+    fig, axes = plt.subplots(1, 2, figsize=(7.2, 4.2), sharey=True, gridspec_kw=dict(wspace=.08))
+    runs = sorted({(a, s) for a, s in zip(d.arch, d.seed)}, key=lambda r: (r[0] != "unet34", r[1]))
+    rows = [(f, l) for f in FAMILIES for l in (2, 5)]
+    for ax, rule, title in zip(axes, ("overlap", "iou25"), ("A  Any overlap", "B  IoU of at least 0.25")):
+        for i, (f, l) in enumerate(rows):
+            for j, (arch, seed) in enumerate(runs):
+                e = d[(d.rule == rule) & (d.family == f) & (d.level == l) & (d.arch == arch) & (d.seed == seed)].iloc[0]
+                y = -i + .3 - .6 * j / max(len(runs) - 1, 1)
+                ax.plot([e.ci_low, e.ci_high], [y, y], color=FAMILY[f], lw=1.4)
+                marker(ax, e.estimate, y, FAMILY[f], SEED_MARK[seed], arch == "unet34", 5)
+        zero(ax)
+        ax.set(title=title, xlim=(-105, 8))
+        ax.grid(axis="y", visible=False)
+    axes[0].set(yticks=[-i for i in range(6)], yticklabels=[f"{NAMES[f]}, {'moderate' if l == 2 else 'severe'}" for f, l in rows], ylim=(-5.6, .6))
+    fig.supxlabel("Target minus tissue-matched control (percentage points)", fontsize=8.5, y=.02)
+    fig.legend(handles=[Line2D([], [], marker=SEED_MARK[s], color=MUTED, mfc=MUTED if a == "unet34" else "white", ls="none", ms=6, label=f"{ARCH[a]}, seed {s}") for a, s in runs],
+               loc="upper center", ncols=6, bbox_to_anchor=(.5, .0), fontsize=8)
+    save(fig, out, name)
+
+
+def precision_recall(t, out):
+    d, ap = t["converged_precision_recall"], t["converged_average_precision"]
+    fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.9), sharey=True, gridspec_kw=dict(wspace=.08))
+    for ax, rule, title in zip(axes, ("overlap", "iou25"), ("A  Any overlap", "B  IoU of at least 0.25")):
+        for (arch, seed), g in d[d.rule == rule].groupby(["arch", "seed"]):
+            v = ap[(ap.arch == arch) & (ap.seed == seed) & (ap.rule == rule)].average_precision.item()
+            ax.plot(100 * g.recall, 100 * g.precision, color=BLUE if arch == "unet34" else ORANGE, ls={11: "-", 17: (0, (5, 2)), 29: (0, (1, 1.5))}[seed], lw=1.6, label=f"{ARCH[arch]}, seed {seed}: {v:.2f}")
+        ax.set(title=title, xlabel="Haemorrhages detected (%)", xlim=(0, 80), ylim=(0, 102))
+        ax.legend(fontsize=7.2, loc="lower left", title="Average precision", title_fontsize=7.2)
+    axes[0].set_ylabel("Precision of regions (%)")
+    save(fig, out, "figureS12_precision_recall")
 
 
 def main():
@@ -364,6 +426,11 @@ def main():
     operating_points(t, a.out)
     if "adequacy_effects" in t:
         adequacy(t, a.out)
+    if "converged_effects" in t:
+        scoring(t, a.out)
+        converged(t, a.out)
+        converged(t, a.out, 4, "figureS13_converged_limit4")
+        precision_recall(t, a.out)
 
 
 if __name__ == "__main__":

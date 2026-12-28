@@ -6,3 +6,5 @@ scipy==1.18.1
 pandas==3.0.5
 scikit-learn==1.9.1
 Pillow==12.3.0
+# Only for the feature pyramid network in scripts/detectors.py
+timm==1.0.32

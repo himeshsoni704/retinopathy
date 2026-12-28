@@ -98,5 +98,42 @@ class LongerTraining(unittest.TestCase):
         self.assertTrue((whole.clean_detections == hits).all())
 
 
+class Revision(unittest.TestCase):
+    def test_shared_labels_hold_the_same_totals(self):
+        key = ["seed", "family", "endpoint"]
+        a, b = (pd.read_csv(RESULTS / f"clusters_primary{x}.csv", dtype={"endpoint": str}).groupby(key)[["sum_pp", "lesions"]].sum() for x in ("", "_shared"))
+        np.testing.assert_allclose(a, b)
+
+    def test_small_cluster_checks(self):
+        d = pd.read_csv(RESULTS / "robust_intervals.csv", dtype={"endpoint": str})
+        main = pd.read_csv(RESULTS / "primary_effects_adjusted.csv", dtype={"endpoint": str})
+        both = d.merge(main, on=["seed", "family", "endpoint"])
+        np.testing.assert_allclose(both.estimate_x, both.estimate_y)
+        level, change = d[d.endpoint != "5m2"], d[d.endpoint == "5m2"]
+        self.assertTrue((level.p_exchange_adjusted < .05).all())
+        self.assertEqual(int((change.p_exchange_adjusted < .05).sum()), 4)
+        self.assertEqual(int((level[["adjusted_high", "jackknife_high", "boot_t_high"]].max(axis=1) < 0).sum()), 17)
+
+    def test_exchange_test_on_known_data(self):
+        import robust_inference
+        rows = [dict(image=f"P{i}", sum_pp=-100., lesions=1, seed=1, family="defocus", endpoint="2") for i in range(4)]
+        p = robust_inference.exchange(pd.DataFrame(rows), np.random.default_rng(0), 50000).p_exchange.item()
+        self.assertAlmostEqual(p, 2 / 16, delta=.01)
+
+    def test_converged_tables(self):
+        c = pd.read_csv(RESULTS / "converged_clean.csv")
+        self.assertTrue((c.annotated == 536).all())
+        np.testing.assert_allclose(c.sensitivity, c.hits / c.annotated)
+        e = pd.read_csv(RESULTS / "converged_effects.csv")
+        np.testing.assert_allclose(e.estimate, e.target_kept - e.control_kept, atol=1e-9)
+        self.assertTrue((e.estimate[e.rule.isin(["overlap", "iou25"])] < 0).all())
+        self.assertEqual(set(zip(e.arch, e.seed)), set(zip(c.arch, c.seed)))
+
+    def test_average_precision_on_known_ranking(self):
+        import converged_summary
+        ranked = pd.DataFrame(dict(score=[3., 2., 1.], correct=[1, 0, 1]))
+        self.assertAlmostEqual(converged_summary.average_precision(ranked, 2)[0], .5 + .5 * 2 / 3)
+
+
 if __name__ == "__main__":
     unittest.main()

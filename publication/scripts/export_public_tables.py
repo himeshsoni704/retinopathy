@@ -35,19 +35,27 @@ def clusters(values, **labels):
     return grouped.reset_index(drop=True).assign(**labels)
 
 
+def shared_labels(rows):
+    """Relabel photographs so that one label means the same photograph in all detectors. The exchange test needs this."""
+    d = pd.concat([v.groupby(level=0).agg(["sum", "size"]).set_axis(["sum_pp", "lesions"], axis=1).rename_axis("image").reset_index().assign(**k) for v, k in rows])
+    names = {n: f"P{i + 1:02d}" for i, n in enumerate(sorted(d.image.unique()))}
+    return d.assign(image=d.image.map(names))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--runs", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
-    primary, cells, pairwise, radius, dose = [], [], [], [], []
+    primary, pooled, cells, pairwise, radius, dose = [], [], [], [], [], []
     for seed in SEEDS:
         v = pd.read_csv(a.runs / f"blur-extension-audit-v2/idrid/seed-{seed}/private_views.csv")
         op = v[(v.budget == 1) & (v.rule == "overlap")]
         for family, g in op.groupby("family"):
             e = endpoint_values(g)
             primary += [clusters(e[k], seed=seed, family=family, endpoint=k) for k in ENDPOINTS]
+            pooled += [(e[k], dict(seed=seed, family=family, endpoint=k)) for k in ENDPOINTS]
             for level, h in g.groupby("level"):
                 cells.append(dict(seed=seed, family=family, level=level, lesions=len(h), images=h.image.nunique(),
                                   both=int((h.target & h.nearby).sum()), target_only=int((h.target & (1 - h.nearby)).sum()),
@@ -78,6 +86,7 @@ def main():
                 radius.append(clusters(x, seed=seed, contrast=f"{large}_minus_{small}", endpoint=k))
     for name, rows in dict(clusters_primary=primary, clusters_pairwise_rules=pairwise, clusters_radius=radius, clusters_defocus_levels=dose).items():
         pd.concat(rows, ignore_index=True).to_csv(a.out / f"{name}.csv", index=False)
+    shared_labels(pooled).to_csv(a.out / "clusters_primary_shared.csv", index=False)
     pd.DataFrame(cells).to_csv(a.out / "paired_outcomes.csv", index=False)
 
 

@@ -60,4 +60,11 @@ All endpoints are reported, whatever their direction. The IDRiD results are not 
 - *Inference.* The part B detectors read the whole photograph at two thirds of the canvas size, and their output is returned to the canvas. Degradation, matching and controls still work on the canvas.
 - *Main score cut of part B.* The cut for 1 false positive per image on the DDR validation photographs, as the protocol says. The IDRiD cut does not exist for these detectors.
 
+- *Fixed detectors.* Written after the test had started and before any of its results were read.
+
+| Detector | SHA-256 of the weights, start | Pixel average precision, DDR validation | Score cut, limit 1 | Score cut, limit 4 |
+|---|---|---|---|---|
+| U-Net | `f7dd3b9952d17d8a` | 0.596 | 104.33 | 0.50 |
+| Feature pyramid network | `170992392ed7a34d` | 0.712 | 85.71 | 0.50 |
+
 **29 December 2026, part A, after the run.** Nothing was changed. The bootstrap code was made faster without changing its random draws. In the TJDR masks the haemorrhage label is 2. The labels are not documented, so they were identified from size and brightness: 1 and 4 are brighter than the retina around them (hard and soft exudates), and 2 and 3 are darker (haemorrhages, and the much smaller microaneurysms).

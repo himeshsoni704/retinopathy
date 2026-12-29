@@ -14,5 +14,6 @@ All settings are in `configs/study_protocol.json`.
 
 10. **Small-cluster checks.** 1,000,000 resamples, a studentized bootstrap, a jackknife and an exchange test that swaps target and nearby for whole photographs.
 11. **Detectors trained for 16 epochs (exploratory).** Final weights; regions at a pixel threshold of 0.5 ranked by summed probability; any overlap and IoU of 0.25; nearby and tissue-matched controls.
+12. **External test (prespecified).** DDR and TJDR test splits; main outcome against one tissue-matched location at an IoU of 0.25, averaged over the detectors; 100,000 resamples of photographs; six endpoints per dataset. See `EXTERNAL_TEST_PROTOCOL.md`.
 
 The outcome is conditional on clean detection. It is not a sensitivity.

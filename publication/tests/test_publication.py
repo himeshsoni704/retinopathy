@@ -129,6 +129,29 @@ class Revision(unittest.TestCase):
         self.assertTrue((e.estimate[e.rule.isin(["overlap", "iou25"])] < 0).all())
         self.assertEqual(set(zip(e.arch, e.seed)), set(zip(c.arch, c.seed)))
 
+    def test_external_tables(self):
+        for name, detectors in (("external", 6), ("stronger", 2)):
+            for data, photographs, annotated in (("ddr", 225, 6664), ("tjdr", 113, 688)):
+                c = pd.read_csv(RESULTS / f"{name}_{data}_clean.csv")
+                self.assertTrue((c.annotated == annotated).all())
+                self.assertEqual(len(set(zip(c.arch, c.seed))), detectors)
+                np.testing.assert_allclose(c.sensitivity, c.hits / c.annotated)
+                e = pd.read_csv(RESULTS / f"{name}_{data}_effects.csv")
+                np.testing.assert_allclose(e.estimate, e.target_kept - e.control_kept, atol=1e-3)
+                self.assertTrue((e.photographs <= photographs).all())
+                self.assertEqual(int(e.main.sum()), 6)
+                self.assertTrue((e[e.main].adjusted_high < 0).all() and e[e.main].interpretable.all())
+                s = pd.read_csv(RESULTS / f"{name}_{data}_single.csv")
+                mean = s.groupby(["cut", "rule", "family", "level", "control"]).estimate.mean().reset_index()
+                both = e.merge(mean, on=["cut", "rule", "family", "level", "control"])
+                np.testing.assert_allclose(both.estimate_x, both.estimate_y, atol=1e-3)
+
+    def test_score_of_pixels(self):
+        from external_summary import pixel_ap
+        counts = np.array([[0, 0, 5], [5, 0, 0]])
+        self.assertAlmostEqual(pixel_ap(counts)["pixel_ap"], 1)
+        self.assertAlmostEqual(pixel_ap(counts[:, ::-1])["pixel_ap"], .5)
+
     def test_refined_mask_tables(self):
         e = pd.read_csv(RESULTS / "refined_effects.csv")
         key = ["arch", "seed", "rule", "family", "level"]

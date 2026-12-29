@@ -1,0 +1,37 @@
+{
+ "note": "Found after the external test. Grey background: the area around the retina is brighter than the cut that locates the retinal field, so the field is too large. Same eye: two photographs of one eye.",
+ "ddr_test_grey_background": [
+  "007-2808-100",
+  "007-2809-100",
+  "007-4159-200",
+  "007-4163-200",
+  "007-4168-200",
+  "007-4173-200",
+  "007-4178-200",
+  "007-4203-200",
+  "007-4204-200",
+  "007-4207-200",
+  "007-4217-200",
+  "007-4225-200",
+  "007-4230-200",
+  "007-4238-200",
+  "007-4245-200",
+  "007-4254-200",
+  "007-4262-200",
+  "007-4264-200",
+  "007-4275-200",
+  "007-4284-200",
+  "007-4287-200",
+  "007-4290-200"
+ ],
+ "tjdr_test_same_eye": [
+  [
+   "TJDR_test_002",
+   "TJDR_test_003"
+  ],
+  [
+   "TJDR_test_042",
+   "TJDR_test_043"
+  ]
+ ]
+}

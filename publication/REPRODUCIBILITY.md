@@ -40,6 +40,8 @@ python publication/scripts/converged_summary.py --help
 
 For the refined masks, extract `Train.tar` and `Test.tar` from https://doi.org/10.5281/zenodo.18676805, run `refined_masks.py`, copy the `cuts.json` of the original run into a new output folder, run `converged_analysis.py --refined`, and join the runs with `refined_summary.py`.
 
+For the external test, download DDR (https://github.com/nkicsl/DDR-dataset) and TJDR (https://github.com/NekoPii/TJDR), build the canvases with `external_data.py`, set the secondary cuts with `external_test.py --set ddr_valid`, run `--set ddr_test` and `--set tjdr_test`, and join the runs with `external_summary.py`. `stronger_detectors.py` trains the detectors of part B, which are tested with `--patch 1536`. On four CPU cores, part A took about three hours.
+
 `robust_inference.py` needs no images. It rebuilds `robust_intervals.csv` from `clusters_primary_shared.csv`.
 
 ## Environment
@@ -50,7 +52,7 @@ For the refined masks, extract `Train.tar` and `Test.tar` from https://doi.org/1
 | PyTorch, torchvision | 2.14.1, 0.29.2 | |
 | NumPy, SciPy, pandas | 2.5.3, 1.18.1, 3.0.5 | |
 | scikit-learn, Pillow | 1.9.1, 12.3.0 | |
-| OpenCV | Not used | |
+| OpenCV | Not used, except to train the detectors of part B | 5.1.0 |
 | System | Linux, NVIDIA RTX 4500 Ada | Linux, 4 CPU cores |
 
 ## Known limits

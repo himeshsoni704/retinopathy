@@ -1,5 +1,12 @@
 # Changelog
 
+## External test, 29 December 2026
+
+- Published `EXTERNAL_TEST_PROTOCOL.md` and the test code before DDR and TJDR were opened, then ran the six 16-epoch detectors once, unchanged.
+- Trained two stronger detectors on IDRiD and DDR photographs and tested them in the same way.
+- Added two checks after the results: 22 DDR photographs with a grey background left out, and TJDR photographs of the same eye treated as one unit. No conclusion changed.
+- Added `external_*.csv`, `stronger_*.csv` and Figure 10. The IDRiD tables are unchanged.
+
 ## Revision, 28 December 2026
 
 - Added small-cluster checks of the 27 main intervals.

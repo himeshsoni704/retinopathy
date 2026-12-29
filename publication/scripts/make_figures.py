@@ -415,6 +415,30 @@ def precision_recall(t, out):
     save(fig, out, "figureS12_precision_recall")
 
 
+def external(t, out):
+    """Main endpoints of the external test. Panel B appears once the detectors of part B have been tested."""
+    parts = [(title, [t[f"{k}_{s}_effects"] for s in ("ddr", "tjdr")]) for title, k in (("Six detectors, unchanged", "external"), ("Two stronger detectors", "stronger")) if f"{k}_ddr_effects" in t]
+    fig, axes = plt.subplots(1, len(parts), figsize=(7.2, 3.4), sharey=True, squeeze=False, gridspec_kw=dict(wspace=.08))
+    rows = [(f, l) for f in FAMILIES for l in (2, 5)]
+    for ax, letter, (title, sets) in zip(axes[0], "AB", parts):
+        for j, d in enumerate(sets):
+            for i, (f, l) in enumerate(rows):
+                e = d[d.main & (d.family == f) & (d.level == l)].iloc[0]
+                y = -i + .16 - .32 * j
+                ax.plot([e.adjusted_low, e.adjusted_high], [y, y], color=FAMILY[f], lw=1)
+                ax.plot([e.ci_low, e.ci_high], [y, y], color=FAMILY[f], lw=2.8, solid_capstyle="butt")
+                marker(ax, e.estimate, y, FAMILY[f], "os"[j], j == 0, 4.5)
+        zero(ax)
+        ax.set(title=f"{letter}  {title}", xlim=(-105, 8))
+        ax.title.set_fontsize(8.5)
+        ax.grid(axis="y", visible=False)
+    axes[0][0].set(yticks=[-i for i in range(6)], yticklabels=[f"{NAMES[f]}, {'moderate' if l == 2 else 'severe'}" for f, l in rows], ylim=(-5.6, .6))
+    fig.supxlabel("Target minus tissue-matched control (percentage points), mean of the detectors", fontsize=8.5, y=.0)
+    fig.legend(handles=[Line2D([], [], marker="os"[j], color=MUTED, mfc=(MUTED, "white")[j], ls="none", ms=6, label=n) for j, n in enumerate(("DDR test set, 225 photographs", "TJDR test set, 113 photographs"))],
+               loc="upper center", ncols=2, bbox_to_anchor=(.5, -.03), fontsize=8)
+    save(fig, out, "figure10_external")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--results", type=Path, default=ROOT / "results")
@@ -431,6 +455,8 @@ def main():
         converged(t, a.out)
         converged(t, a.out, 4, "figureS13_converged_limit4")
         precision_recall(t, a.out)
+    if "external_ddr_effects" in t:
+        external(t, a.out)
 
 
 if __name__ == "__main__":

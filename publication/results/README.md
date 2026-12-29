@@ -24,6 +24,15 @@ Effects are target minus nearby, in percentage points. A negative value means mo
 | `converged_precision_recall.csv` | Same detectors: lesion-level precision-recall curves |
 | `converged_whole_image.csv` | Same detectors: detections kept when the whole image is degraded |
 | `effects_by_size.csv` | Effects by third of area at the main limit |
+| `external_ddr_clean.csv` | DDR test set, six unchanged detectors: clean performance at each score cut |
+| `external_ddr_effects.csv` | DDR test set, six unchanged detectors: mean differences; `main` marks the prespecified endpoints |
+| `external_ddr_severity.csv` | DDR test set, six unchanged detectors: severe minus moderate |
+| `external_ddr_single.csv` | DDR test set, six unchanged detectors: differences for each detector |
+| `external_sensitivity.csv` | External test, six unchanged detectors: two checks added after the results |
+| `external_tjdr_clean.csv` | TJDR test set, six unchanged detectors: clean performance at each score cut |
+| `external_tjdr_effects.csv` | TJDR test set, six unchanged detectors: mean differences; `main` marks the prespecified endpoints |
+| `external_tjdr_severity.csv` | TJDR test set, six unchanged detectors: severe minus moderate |
+| `external_tjdr_single.csv` | TJDR test set, six unchanged detectors: differences for each detector |
 | `historical_resnet18.csv` | Older ResNet-18 detector |
 | `margin_split.csv` | Retention below and above the median margin |
 | `operating_point_effects.csv` | Defocus effects at looser limits |
@@ -38,6 +47,15 @@ Effects are target minus nearby, in percentage points. A negative value means mo
 | `scoring_by_epoch.csv` | U-Net seed 17: the same comparison on the selection images after each saved epoch |
 | `sensitivity_by_size.csv` | Clean detection by third of area |
 | `size_effects_loose_limit.csv` | Defocus effects by size at the limit of 8 |
+| `stronger_ddr_clean.csv` | DDR test set, two detectors trained on IDRiD and DDR: clean performance at each score cut |
+| `stronger_ddr_effects.csv` | DDR test set, two detectors trained on IDRiD and DDR: mean differences; `main` marks the prespecified endpoints |
+| `stronger_ddr_severity.csv` | DDR test set, two detectors trained on IDRiD and DDR: severe minus moderate |
+| `stronger_ddr_single.csv` | DDR test set, two detectors trained on IDRiD and DDR: differences for each detector |
+| `stronger_sensitivity.csv` | External test, two detectors trained on IDRiD and DDR: two checks added after the results |
+| `stronger_tjdr_clean.csv` | TJDR test set, two detectors trained on IDRiD and DDR: clean performance at each score cut |
+| `stronger_tjdr_effects.csv` | TJDR test set, two detectors trained on IDRiD and DDR: mean differences; `main` marks the prespecified endpoints |
+| `stronger_tjdr_severity.csv` | TJDR test set, two detectors trained on IDRiD and DDR: severe minus moderate |
+| `stronger_tjdr_single.csv` | TJDR test set, two detectors trained on IDRiD and DDR: differences for each detector |
 | `superseded_first_run.csv` | First U-Net run, replaced |
 | `test_froc.csv` | Sensitivity against false positives |
 | `test_operating_points.csv` | Clean test performance at each limit and rule (archived table) |
@@ -52,4 +70,5 @@ Effects are target minus nearby, in percentage points. A negative value means mo
 - `n` or `lesions`: haemorrhages. `images` or `groups`: photographs that contribute them.
 - `cluster`, `sum_pp`, `lesions`: photograph label, sum of paired differences, number of haemorrhages.
 - `ci_low`, `ci_high`: 95% interval. `family_low`, `family_high`: adjusted interval.
+- `adjusted_low`, `adjusted_high`: interval adjusted for six endpoints (external test) or 27 (small-cluster checks).
 - `status`: `ok`, `few_clusters` (2 to 9 photographs), `one_group` (one photograph, no interval), `no_common_cohort` (not estimable).

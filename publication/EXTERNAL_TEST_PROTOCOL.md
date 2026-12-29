@@ -68,3 +68,5 @@ All endpoints are reported, whatever their direction. The IDRiD results are not 
 | Feature pyramid network | `170992392ed7a34d` | 0.712 | 85.71 | 0.50 |
 
 **29 December 2026, part A, after the run.** Nothing was changed. The bootstrap code was made faster without changing its random draws. In the TJDR masks the haemorrhage label is 2. The labels are not documented, so they were identified from size and brightness: 1 and 4 are brighter than the retina around them (hard and soft exudates), and 2 and 3 are darker (haemorrhages, and the much smaller microaneurysms).
+
+**29 December 2026, after both parts.** Two checks were added once the results were known (`external_sensitivity.py`). In 22 DDR test photographs the background is grey and not black, so the retinal field was located too generously. They were kept in the main analysis, because the protocol excludes nothing for this reason, and left out in the check. Two pairs of TJDR test photographs show the same eye, although no two files are identical; the check treats each pair as one unit. All endpoints stayed confirmed.

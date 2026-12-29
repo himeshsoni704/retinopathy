@@ -113,3 +113,5 @@ Written on 29 December 2026, after part C of extension 2 and before any detector
 - **Main outcome.** Target minus tissue-matched control at an IoU of at least 0.25, averaged over the six detectors, for each dataset. Photographs are resampled 100,000 times. The effect counts as confirmed in a dataset if the 97.5% interval lies below zero (two datasets).
 
 The strength of the change is measured, but its form stays simple: a Gaussian blur and a uniform loss of contrast inside a disk.
+
+**Amendment to extension 2, part A, 29 December 2026, before any detector was run for it.** The analysis code was tried on simulated detections. With about 21 eyes, the bootstrap interval lay above zero in 5% of simulations without an effect, against the intended 2.5%. The effect therefore counts as confirmed only if an exchange test also gives p below 0.05. The test swaps the two photographs of whole eyes at random 100,000 times.

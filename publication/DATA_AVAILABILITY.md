@@ -6,7 +6,9 @@
 
 **DDR.** The external test uses the lesion segmentation part of DDR (Li et al., *Information Sciences* 2019, 501:511-522, https://doi.org/10.1016/j.ins.2019.06.011), from https://github.com/nkicsl/DDR-dataset. Its licence is CC BY-NC-SA 4.0, which excludes commercial use. No image or mask is included here, and detectors trained on it are not distributed.
 
-**TJDR.** The second external set is TJDR (Mao et al. 2023, https://arxiv.org/abs/2312.15389), from https://github.com/NekoPii/TJDR. The page offers the files openly but states no licence for them, so nothing derived from single images is included here.
+**TJDR.** The second external set is TJDR (Mao et al. 2023, https://arxiv.org/abs/2312.15389), from https://github.com/NekoPii/TJDR. The repository carries an Apache 2.0 licence file. It does not say whether the licence covers the photographs, which are offered separately through Google Drive and OneDrive, so no photograph, mask or crop is included here. The paper states that consent was obtained and that identifying information was removed.
+
+**Real Fundus.** The strength of real degradation was measured in the 120 photograph pairs of Deng et al. (2022, https://arxiv.org/abs/2201.00466), from https://github.com/dengzhuo-AI/Real-Fundus. The page states no licence. The paper reports an ethics exemption from Shenzhen Eye Hospital. Only summary statistics are included here.
 
 For IDRiD, any folder layout works if the original file names are kept (`IDRiD_01.jpg`, `IDRiD_01_HE.tif`, `IDRiD_01_MA.tif`).
 

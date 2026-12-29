@@ -3,8 +3,10 @@
 
 Step 1, `pairs`, uses no detector: it registers each candidate pair, links the haemorrhages that the annotators
 marked in both photographs, and measures the fine detail around each of them in both.
-Step 2, `detect`, runs one detector on every photograph of these pairs and records which haemorrhages it finds.
-Both read the canvases of external_data.py. The outputs name photographs and stay private.
+Step 2, `measure`, records the size of every marked haemorrhage and the fine detail on it and at the nearby location.
+Step 3, `detect`, runs one detector and records which haemorrhages it finds: with --pairs on the photographs that
+have linked haemorrhages, without it on every photograph with a marked haemorrhage.
+All read the canvases of external_data.py. The outputs name photographs and stay private.
 """
 import argparse
 import json
@@ -13,7 +15,10 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import pandas as pd
 from scipy import ndimage as ndi
+
+import idrid  # noqa: F401  Puts the repository root on the import path.
 
 R, LINK, INLIERS = 48, 15, 25
 
@@ -110,6 +115,27 @@ def pair(job):
     return dict(a=a, b=b, **info, field=float(np.nanmedian(field)), marked_a=len(pa), marked_b=len(pb), links=links)
 
 
+def measure(job):
+    from dr.blur_evidence import spatial
+    from dr.local_blur import control_center
+    root, name = job
+    cv2.setNumThreads(1)
+    im, masks = load(root, name)
+    truth, n = ndi.label(masks[1])
+    if not n:
+        return []
+    fine = detail(im, masks)
+    field = ndi.distance_transform_edt(np.pad(im.max(2) > 12, 1))[1:-1, 1:-1]
+    clear = ndi.distance_transform_edt(~masks.any(0))
+    area, boxes, rows = np.bincount(truth.ravel()), ndi.find_objects(truth), []
+    for a in range(1, n + 1):
+        s = boxes[a - 1]
+        c = spatial(np.argwhere(truth[s] == a) + [q.start for q in s], R)[0]
+        near = control_center(field, clear, c, R) if field[c] > R else None
+        rows.append(dict(photograph=name, haemorrhage=a, area=int(area[a]), detail=at(fine, c[::-1]), nearby=at(fine, near[::-1]) if near is not None else float("nan")))
+    return rows
+
+
 def detect(job):
     from external_test import RULES, clean_pass, detector
     from converged_analysis import match
@@ -125,9 +151,9 @@ def detect(job):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("step", choices=["pairs", "detect"])
+    p.add_argument("step", choices=["pairs", "measure", "detect"])
     p.add_argument("--canvases", type=Path, required=True, help="Folder with one .npz canvas for each photograph")
-    p.add_argument("--pairs", type=Path, required=True, help="pairs: list of [name, name]. detect: the output of the first step")
+    p.add_argument("--pairs", type=Path, help="pairs: list of [name, name]. detect: the output of that step")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--arch", choices=["unet34", "fpn50"])
     p.add_argument("--checkpoint")
@@ -135,7 +161,12 @@ def main():
     p.add_argument("--patch", type=int, default=256)
     p.add_argument("--workers", type=int, default=4)
     a = p.parse_args()
-    pairs = json.loads(a.pairs.read_text())
+    pairs = json.loads(a.pairs.read_text()) if a.pairs else None
+    every = sorted(f.stem for f in a.canvases.glob("*.npz"))
+    if a.step == "measure":
+        with ProcessPoolExecutor(a.workers) as pool:
+            pd.DataFrame(sum(pool.map(measure, [(a.canvases, n) for n in every]), [])).to_csv(a.out, index=False)
+        return
     if a.step == "pairs":
         with ProcessPoolExecutor(a.workers) as pool:
             rows = list(pool.map(pair, [(a.canvases, *x) for x in pairs]))
@@ -144,7 +175,7 @@ def main():
     a.out.mkdir(parents=True, exist_ok=True)
     cuts = json.loads(a.cuts.read_text())
     (a.out / "used_cuts.json").write_text(json.dumps(cuts))
-    names = sorted({x[k] for x in pairs if x.get("links") for k in "ab"})
+    names = sorted({x[k] for x in pairs if x.get("links") for k in "ab"}) if pairs else [n for n in every if load(a.canvases, n)[1][1].any()]
     with ProcessPoolExecutor(a.workers) as pool:
         list(pool.map(detect, [(a.canvases, n, a.arch, a.checkpoint, cuts, a.patch, a.out) for n in names]))
     print("DONE", a.arch, len(names))

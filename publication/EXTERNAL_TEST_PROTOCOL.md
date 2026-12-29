@@ -79,3 +79,27 @@ Written on 29 December 2026, before any of these detectors was trained. Part B t
 - **Score cuts.** For 1 and 4 false positives per image on the DDR validation photographs, for each detector.
 - **Test.** The DDR and TJDR test splits, once for each detector, with the views, sampling and matching of part A. No run is dropped or repeated because of its result.
 - **Main outcome.** As in part B, now averaged over all six stronger detectors, with the same bootstrap and an adjustment for six endpoints in each dataset. The mean of the four new detectors alone and every single detector are also reported.
+
+## Extension 2: real loss of detail
+
+Written on 29 December 2026. The disks in all earlier tests were degraded by computer. This extension asks whether the same dependence is seen when the camera made one photograph worse than another, and how strong the synthetic degradations are next to real failures.
+
+What was known when this was written: the photographs and masks had been examined and the pairs below had been registered, linked and measured. **No detector had been run for this question.** The TJDR test photographs had been used in parts A and B, but no result had been related to local detail.
+
+### A. Repeat photographs with real haemorrhages (main)
+
+- **Data.** All 561 TJDR photographs, training and test part. TJDR was never used to train or choose a detector here. Photographs of the same eye were found by matching image features: 144 candidate pairs, of which 123 could be registered with a second-order map (at least 25 matched points; median error 1.8 pixels). A haemorrhage enters if annotators marked it in both photographs, at most 15 pixels or one radius apart and with areas within a factor of four. This gives 238 linked haemorrhages in 59 pairs from 24 eyes, 78 of them in one pair. DDR was searched in the same way and has only about eight repeat pairs, so it is not used.
+- **Local detail.** Root mean square of a band of 1 to 2.5 pixels in the green channel, divided by the mean brightness, in a disk of 48 pixels on the haemorrhage. Marked lesions are left out. For a linked haemorrhage, the photograph with more local detail is called the sharper one. The gap is the difference of the natural logarithms.
+- **Detectors.** The six stronger detectors (part B and extension 1) form the main group and the six of part A the second. Weights and main score cuts stay as they are.
+- **Main outcome.** Among linked haemorrhages with a gap of at least 0.1: percentage found in the sharper photograph minus percentage found in the other one, at an IoU of at least 0.25, averaged over the six stronger detectors. Eyes are resampled 100,000 times. The effect counts as confirmed if the 95% interval lies above zero and at least 10 eyes contribute.
+- **Secondary.** Any overlap; the six first detectors; each detector; thirds of the gap; every eye with the same weight; without the largest pair; and a linear model of the difference on the local gap and on the median gap over the whole photograph, to separate the place from the photograph.
+
+### B. All marked haemorrhages in TJDR (secondary)
+
+Within each photograph, a linear model relates whether a haemorrhage was found to the local detail on it, the local detail at a point 96 to 192 pixels away, and the logarithm of its area, with one intercept for each photograph. If place matters, the first coefficient exceeds the second. The six stronger detectors are averaged, and eyes are resampled. This is observational: real detail varies with the tissue.
+
+### C. Strength of the synthetic degradations (descriptive)
+
+The Real Fundus set (Deng et al. 2022, https://arxiv.org/abs/2201.00466) has 120 pairs of a good and a failed photograph of the same eye, with out-of-focus blur as the main fault. Its eyes have few visible haemorrhages, so it is used only to measure degradation. On a grid of points, `real_blur_scale.py` finds the added Gaussian blur and the loss of contrast that turn the good photograph into the failed one. The method was checked on four pairs and on synthetic examples before the full run. The table gives the share of places and of photographs that reach the moderate and severe levels of the study.
+
+All results are reported whatever their direction. With few eyes, a wide interval is likely, and it will be reported as inconclusive if it includes zero.

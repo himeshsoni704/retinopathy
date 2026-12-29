@@ -103,3 +103,13 @@ Within each photograph, a linear model relates whether a haemorrhage was found t
 The Real Fundus set (Deng et al. 2022, https://arxiv.org/abs/2201.00466) has 120 pairs of a good and a failed photograph of the same eye, with out-of-focus blur as the main fault. Its eyes have few visible haemorrhages, so it is used only to measure degradation. On a grid of points, `real_blur_scale.py` finds the added Gaussian blur and the loss of contrast that turn the good photograph into the failed one. The method was checked on four pairs and on synthetic examples before the full run. The table gives the share of places and of photographs that reach the moderate and severe levels of the study.
 
 All results are reported whatever their direction. With few eyes, a wide interval is likely, and it will be reported as inconclusive if it includes zero.
+
+## Extension 3: degradation of measured strength
+
+Written on 29 December 2026, after part C of extension 2 and before any detector was run on these views. In the failed photographs of the Real Fundus set the added blur had a median standard deviation of 3 pixels (5th to 95th percentile 0 to 8) and the remaining contrast a median of 0.66 (0.32 to 1). The moderate blur of the study is therefore milder than most real failures. The severe blur is reached in 17% of places and the severe loss of contrast in only 1%.
+
+- **Views.** For each haemorrhage, one measured pair of blur and contrast is drawn at random from the 18,931 places. Both changes are applied together in the 48-pixel disk, on the haemorrhage and at the nearby and tissue-matched locations. Selection of haemorrhages, matching and main score cut are those of part A.
+- **Detectors and data.** The six stronger detectors on the DDR and TJDR test splits.
+- **Main outcome.** Target minus tissue-matched control at an IoU of at least 0.25, averaged over the six detectors, for each dataset. Photographs are resampled 100,000 times. The effect counts as confirmed in a dataset if the 97.5% interval lies below zero (two datasets).
+
+The strength of the change is measured, but its form stays simple: a Gaussian blur and a uniform loss of contrast inside a disk.

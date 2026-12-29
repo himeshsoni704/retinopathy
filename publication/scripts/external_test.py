@@ -10,7 +10,9 @@ import multiprocessing as mp
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
+import cv2
 import numpy as np
+import pandas as pd
 import torch
 from PIL import Image
 from scipy import ndimage as ndi
@@ -60,8 +62,16 @@ def validation_item(job):
     return (None, (None, *found[1:]), pairs, area), pixel_counts(maps.clean, masks[1], im.max(2) > 12)
 
 
+def measured_change(im, sigma, contrast):
+    """Blur and loss of contrast of the strength measured in a real failed photograph (real_blur_scale.py)."""
+    x = im.astype(np.float32)
+    x = cv2.GaussianBlur(x, (0, 0), sigma) if sigma else x
+    mean = x[im.max(2) > 12].mean(0)
+    return np.clip(mean + contrast * (x - mean), 0, 255)
+
+
 def study(job):
-    file, arch, checkpoint, cuts, out, patch = job
+    file, arch, checkpoint, cuts, out, patch, measured = job
     name = file.stem
     target = out / f"{name}.json"
     if target.exists():
@@ -82,7 +92,7 @@ def study(job):
         ranked += [dict(rule=rule, score=float(found[2][j]), correct=j in h) for j in range(1, len(found[1]))]
     field = ndi.distance_transform_edt(np.pad(im.max(2) > 12, 1))[1:-1, 1:-1]
     clear = ndi.distance_transform_edt(~masks.any(0))
-    whole = {(f, l): np.asarray(degrade(photo, f, l, np.random.default_rng(0))) for f in FAMILIES if f != "motion" for l in LEVELS}
+    whole = {} if measured is not None else {(f, l): np.asarray(degrade(photo, f, l, np.random.default_rng(0))) for f in FAMILIES if f != "motion" for l in LEVELS}
 
     places = {}
 
@@ -106,10 +116,13 @@ def study(job):
     views = []
     for a in sorted(set().union(*use.values())):
         arms = place(a)
-        for f in FAMILIES:
+        for f in FAMILIES if measured is None else ("measured",):
             seed = seed_for("motion-v1", name, a)
-            for l in LEVELS:
-                altered = degraded_near(photo, im, f, l, seed, arms.values(), whole)
+            for l in LEVELS if measured is None else (1,):
+                if measured is None:
+                    altered = degraded_near(photo, im, f, l, seed, arms.values(), whole)
+                else:       # one real pair of blur and contrast, drawn once for each haemorrhage
+                    altered = measured_change(im, *measured[np.random.default_rng(seed_for("measured-v1", name, a)).integers(len(measured))])
                 kept = {}
                 for arm, c in arms.items():
                     g = regions(maps.changed(np.asarray(apply_disk(im, altered, c, R)), c))
@@ -130,6 +143,7 @@ def main():
     p.add_argument("--cuts", type=Path, help="cuts.json of the IDRiD run. Its cut for 1 false positive per image is the main cut.")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--patch", type=int, default=256, help="Tile size. 1536 runs the whole photograph at two thirds of its size, as the detectors of part B do.")
+    p.add_argument("--measured", type=Path, help="Points written by real_blur_scale.py. Uses blur and contrast of measured strength and only the main score cut.")
     p.add_argument("--workers", type=int, default=4)
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
@@ -144,10 +158,13 @@ def main():
         cuts = {"validation1": extra["1"]["cut"], "validation4": extra["4"]["cut"]}
         if a.cuts:
             cuts = {"idrid1": json.loads(a.cuts.read_text())["1"]["cut"], **cuts}
-        out = a.out / a.set
+        out, measured = a.out / (a.set + ("_measured" if a.measured else "")), None
+        if a.measured:
+            cuts = dict([next(iter(cuts.items()))])
+            measured = pd.read_csv(a.measured)[["sigma", "contrast"]].dropna().to_numpy()
         out.mkdir(exist_ok=True)
         (out / "used_cuts.json").write_text(json.dumps(cuts, indent=1))
-        list(pool.map(study, [(f, a.arch, a.checkpoint, cuts, out, a.patch) for f in files]))
+        list(pool.map(study, [(f, a.arch, a.checkpoint, cuts, out, a.patch, measured) for f in files]))
     print("DONE", a.set, len(files), flush=True)
 
 

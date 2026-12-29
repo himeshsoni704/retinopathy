@@ -70,3 +70,12 @@ All endpoints are reported, whatever their direction. The IDRiD results are not 
 **29 December 2026, part A, after the run.** Nothing was changed. The bootstrap code was made faster without changing its random draws. In the TJDR masks the haemorrhage label is 2. The labels are not documented, so they were identified from size and brightness: 1 and 4 are brighter than the retina around them (hard and soft exudates), and 2 and 3 are darker (haemorrhages, and the much smaller microaneurysms).
 
 **29 December 2026, after both parts.** Two checks were added once the results were known (`external_sensitivity.py`). In 22 DDR test photographs the background is grey and not black, so the retinal field was located too generously. They were kept in the main analysis, because the protocol excludes nothing for this reason, and left out in the check. Two pairs of TJDR test photographs show the same eye, although no two files are identical; the check treats each pair as one unit. All endpoints stayed confirmed.
+
+## Extension 1: more training runs of the stronger detectors
+
+Written on 29 December 2026, before any of these detectors was trained. Part B trained each architecture once. The results of those two runs are known, so this extension can show how much the result varies between training runs, but it is not a new external test.
+
+- **Runs.** U-Net and feature pyramid network, seeds 17 and 29. The recipe of part B is unchanged: whole photographs at 1024 pixels, 4000 steps, the same optimiser, augmentation and weight averaging. Each run starts from the part A detector of the same architecture and seed. The seed 11 U-Net started from the patch U-Net instead, which has no counterpart for the other seeds.
+- **Score cuts.** For 1 and 4 false positives per image on the DDR validation photographs, for each detector.
+- **Test.** The DDR and TJDR test splits, once for each detector, with the views, sampling and matching of part A. No run is dropped or repeated because of its result.
+- **Main outcome.** As in part B, now averaged over all six stronger detectors, with the same bootstrap and an adjustment for six endpoints in each dataset. The mean of the four new detectors alone and every single detector are also reported.

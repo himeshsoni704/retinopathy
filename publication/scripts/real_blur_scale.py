@@ -97,6 +97,9 @@ def main():
     spread = d.groupby("pair").sigma.quantile(.9) - d.groupby("pair").sigma.quantile(.1)
     rows.append(dict(unit="range within a photograph (10th to 90th percentile)", measure="sigma", n=len(spread), pairs=len(spread), **{f"p{q}": float(np.percentile(spread, q)) for q in (5, 25, 50, 75, 95)}))
     pd.DataFrame(rows).to_csv(a.out, index=False)
+    bins = [dict(measure="sigma", value=float(v), share=float((d.sigma == v).mean())) for v in SIGMAS]
+    bins += [dict(measure="contrast", value=float(v), share=float(((d.contrast > v - .05) & (d.contrast <= v + .05)).mean())) for v in np.arange(.15, 1, .1)]
+    pd.DataFrame(bins).to_csv(a.out.with_name(a.out.stem + "_histogram.csv"), index=False)
     print(json.dumps(rows, indent=1))
 
 

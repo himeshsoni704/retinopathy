@@ -19,12 +19,12 @@ def draws(images):
     return np.random.default_rng(SEED).multinomial(images, np.full(images, 1 / images), DRAWS).astype(np.uint8)
 
 
-def interval(sums, counts):
+def interval(sums, counts, family=FAMILY):
     """sums, counts: (photographs, detectors). Mean over detectors of the pooled difference, in points."""
     estimate = float((sums.sum(0) / counts.sum(0)).mean())
     w = draws(len(sums)).astype(np.float32)
     boot = ((w @ sums) / np.maximum(w @ counts, 1e-9)).mean(1)
-    a = .05 / FAMILY
+    a = .05 / family
     lo, hi, alo, ahi = np.quantile(boot, [.025, .975, a / 2, 1 - a / 2])
     return dict(estimate=estimate, ci_low=lo, ci_high=hi, adjusted_low=alo, adjusted_high=ahi)
 
@@ -45,7 +45,7 @@ def pixel_ap(counts):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--runs", nargs="+", required=True, help="Entries of the form arch:seed:folder")
-    p.add_argument("--set", required=True, choices=["ddr_test", "tjdr_test"])
+    p.add_argument("--set", required=True, choices=["ddr_test", "tjdr_test", "ddr_test_measured", "tjdr_test_measured"])
     p.add_argument("--images", type=int, required=True, help="Number of photographs in the set")
     p.add_argument("--name", required=True, help="Start of the output file names")
     p.add_argument("--out", type=Path, required=True)
@@ -75,7 +75,7 @@ def main():
             interpretable = fewest >= FEWEST and g.detector.nunique() == len(a.runs)
             row = dict(base, main=bool(cut == first and rule == "iou25" and control == "matched"), photographs=g.photograph.nunique(), fewest_photographs=fewest, tests=len(g), interpretable=interpretable,
                        target_kept=float(100 * g.groupby("detector").target.mean().mean()), control_kept=float(100 * g.groupby("detector")[control].mean().mean()))
-            main_rows.append(dict(row, **interval(*table(g, "target", control))))
+            main_rows.append(dict(row, **interval(*table(g, "target", control), family=2 if a.set.endswith("measured") else FAMILY)))
             for name, h in g.groupby("detector"):
                 e = interval(*table(h, "target", control))
                 single.append(dict(base, detector=name, photographs=h.photograph.nunique(), haemorrhages=len(h), target_kept=100 * h.target.mean(), control_kept=100 * h[control].mean(), estimate=e["estimate"], ci_low=e["ci_low"], ci_high=e["ci_high"]))
@@ -83,10 +83,11 @@ def main():
     steps = []
     keys = ["cut", "rule", "family", "detector", "photograph", "haemorrhage"]
     w = v.assign(d=v.target - v.matched).pivot_table(index=keys, columns="level", values="d").reset_index()
-    for (cut, rule, family), g in w.groupby(["cut", "rule", "family"]):
+    for (cut, rule, family), g in w.groupby(["cut", "rule", "family"]) if 5 in w else ():
         steps.append(dict(cut=cut, rule=rule, family=family, **interval(*table(g, 5, 2))))
     for name, rows in dict(clean=clean, effects=main_rows, single=single, severity=steps).items():
-        pd.DataFrame(rows).to_csv(a.out / f"{a.name}_{name}.csv", index=False)
+        if rows and not (a.set.endswith("measured") and name == "clean"):
+            pd.DataFrame(rows).to_csv(a.out / f"{a.name}_{name}.csv", index=False)
 
 
 if __name__ == "__main__":

@@ -80,6 +80,15 @@ Written on 29 December 2026, before any of these detectors was trained. Part B t
 - **Test.** The DDR and TJDR test splits, once for each detector, with the views, sampling and matching of part A. No run is dropped or repeated because of its result.
 - **Main outcome.** As in part B, now averaged over all six stronger detectors, with the same bootstrap and an adjustment for six endpoints in each dataset. The mean of the four new detectors alone and every single detector are also reported.
 
+- **Fixed detectors.** Written on 29 December 2026 after training and before any of these detectors was run on a test split.
+
+| Detector | Seed | SHA-256 of the weights, start | Pixel average precision, DDR validation | Score cut, limit 1 | Score cut, limit 4 |
+|---|---|---|---|---|---|
+| U-Net | 17 | `362314148f934497` | 0.637 | 86.50 | 0.51 |
+| U-Net | 29 | `00057bed4c4808f7` | 0.629 | 80.99 | 1.01 |
+| Feature pyramid network | 17 | `0ae9ce5f368e6248` | 0.688 | 107.42 | 0.50 |
+| Feature pyramid network | 29 | `667eb2f30c9a6648` | 0.696 | 89.10 | 0.50 |
+
 ## Extension 2: real loss of detail
 
 Written on 29 December 2026. The disks in all earlier tests were degraded by computer. This extension asks whether the same dependence is seen when the camera made one photograph worse than another, and how strong the synthetic degradations are next to real failures.

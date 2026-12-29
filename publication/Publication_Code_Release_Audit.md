@@ -5,7 +5,7 @@
 | Repository | https://github.com/himeshsoni704/retinopathy |
 | Branch | `publication/reproducibility-release-v2` |
 | Base commit | `ca075f456b572086a64c36a661ce18edcfc4cbf5` (the branch head before this work, unchanged since) |
-| Last commit that changed code, tests, tables or figures | `f1fae7bc0cf8d7ce883652d92b3ee10ffa4bcf67` |
+| Last commit that changed code, tests, tables or figures | `5c73470bc3ecedf8f62bb7d9e8c253893c0933b0` |
 | Pull request | https://github.com/himeshsoni704/retinopathy/pull/2 |
 | Files outside `publication/` changed by this work, apart from three `research50/` files merged from `main` | 0 |
 
@@ -30,15 +30,23 @@ The branch already existed at the base commit. No history was rewritten, nothing
 | `a565349` | Describe the revision in the release documents |
 | `4fe0061` | Update release audit |
 | `f1fae7b` | Add comparison with the refined IDRiD masks |
+| `c3af63a` | Update release audit |
+| `cbe6f5c` | Freeze the external test protocol before the data are opened |
+| `e7dc1e2` | Add the external test code before the first run on DDR or TJDR |
+| `d016f7a` | Add the summary and the training code of the external test before any result is read |
+| `adf6eb0` | Record the first run of the six detectors on the DDR and TJDR test sets |
+| `eaa7915` | Record the change of the part B recipe, chosen on the validation photographs before any test |
+| `69a09d0` | Fix the part B detectors and score cuts before their test results are read |
+| `5c73470` | Add stronger detector results, sensitivity checks, Figure 10 and tests |
 
 ## Files added
 
-136 files, all in `publication/`:
+164 files, all in `publication/`:
 
-- `scripts/`: 17 scripts. `reproduce.py` is the entry point.
+- `scripts/`: 22 scripts. `reproduce.py` is the entry point.
 - `tests/`: 1 test file.
-- `results/`: 42 files, including SHA-256 values in `MANIFEST.json`.
-- `figures/`: 63 files (PNG, SVG and PDF of each figure).
+- `results/`: 60 files, including SHA-256 values in `MANIFEST.json`.
+- `figures/`: 66 files (PNG, SVG and PDF of each figure).
 - `configs/` and `environment/`: study settings, package lists and tested versions.
 - Documentation: README, reproducibility guide, methods, data, change log, citation file, licence note and manuscript note.
 
@@ -46,7 +54,7 @@ The branch already existed at the base commit. No history was rewritten, nothing
 
 | Test | Result |
 |:---|:---|
-| Publication tests (`python -m unittest discover -s publication/tests`) | 18 of 18 passed |
+| Publication tests (`python -m unittest discover -s publication/tests`) | 20 of 20 passed |
 | Existing blur tests, 7 files | 32 of 32 passed on 27 December. Not repeated, since only `publication/` has changed |
 | Other existing tests, 17 files | Passed on 27 December; one test skipped itself because of its own requirements |
 | `reproduce.py all` | Passed |

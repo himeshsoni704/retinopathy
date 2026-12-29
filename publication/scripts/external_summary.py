@@ -2,6 +2,7 @@
 """Tables of the external test, from the local per-photograph files of external_test.py. Follows EXTERNAL_TEST_PROTOCOL.md."""
 import argparse
 import json
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -12,17 +13,17 @@ from converged_summary import average_precision
 DRAWS, SEED, FAMILY, FEWEST = 100_000, 28, 6, 10
 
 
+@lru_cache(64)
 def draws(images):
-    """How often each photograph is drawn, in batches. The same draws serve every detector."""
-    rng = np.random.default_rng(SEED)
-    for _ in range(DRAWS // 10_000):
-        yield rng.multinomial(images, np.full(images, 1 / images), 10_000).astype(np.float32)
+    """How often each photograph is drawn. The same draws serve every detector and endpoint."""
+    return np.random.default_rng(SEED).multinomial(images, np.full(images, 1 / images), DRAWS).astype(np.uint8)
 
 
 def interval(sums, counts):
     """sums, counts: (photographs, detectors). Mean over detectors of the pooled difference, in points."""
     estimate = float((sums.sum(0) / counts.sum(0)).mean())
-    boot = np.concatenate([((w @ sums) / np.maximum(w @ counts, 1e-9)).mean(1) for w in draws(len(sums))])
+    w = draws(len(sums)).astype(np.float32)
+    boot = ((w @ sums) / np.maximum(w @ counts, 1e-9)).mean(1)
     a = .05 / FAMILY
     lo, hi, alo, ahi = np.quantile(boot, [.025, .975, a / 2, 1 - a / 2])
     return dict(estimate=estimate, ci_low=lo, ci_high=hi, adjusted_low=alo, adjusted_high=ahi)
@@ -54,6 +55,7 @@ def main():
         arch, seed, folder = entry.split(":")
         key, folder = dict(arch=arch, seed=int(seed)), Path(folder) / a.set
         cuts = json.loads((folder / "used_cuts.json").read_text())
+        first = next(iter(cuts))     # the main score cut is listed first
         done = [json.loads(f.read_text()) for f in sorted(folder.glob("*.json")) if f.name != "used_cuts.json"]
         assert len(done) == a.images, (entry, len(done))
         r = pd.DataFrame([x for d in done for x in d["ranked"]])
@@ -71,7 +73,7 @@ def main():
             base = dict(cut=cut, rule=rule, family=family, level=int(level), control=control)
             fewest = int(g.groupby("detector").photograph.nunique().min())
             interpretable = fewest >= FEWEST and g.detector.nunique() == len(a.runs)
-            row = dict(base, main=bool(cut == v.cut.iloc[0] and rule == "iou25" and control == "matched"), photographs=g.photograph.nunique(), fewest_photographs=fewest, tests=len(g), interpretable=interpretable,
+            row = dict(base, main=bool(cut == first and rule == "iou25" and control == "matched"), photographs=g.photograph.nunique(), fewest_photographs=fewest, tests=len(g), interpretable=interpretable,
                        target_kept=float(100 * g.groupby("detector").target.mean().mean()), control_kept=float(100 * g.groupby("detector")[control].mean().mean()))
             main_rows.append(dict(row, **interval(*table(g, "target", control))))
             for name, h in g.groupby("detector"):

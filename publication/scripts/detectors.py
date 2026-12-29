@@ -42,6 +42,18 @@ class FPN(nn.Module):
         return F.interpolate(self.head(self.smooth(y)), x.shape[-2:], mode="bilinear", align_corners=False)
 
 
+class Reduced(nn.Module):
+    """Runs a detector on the whole photograph at two thirds of the canvas size and returns the logits at full size."""
+
+    def __init__(self, net, size=1024):
+        super().__init__()
+        self.net, self.size = net, size
+
+    def forward(self, x):
+        y = F.interpolate(x, (self.size, self.size), mode="bilinear", align_corners=False, antialias=True)
+        return F.interpolate(self.net(y.contiguous(memory_format=torch.channels_last)).float(), x.shape[-2:], mode="bilinear", align_corners=False)
+
+
 def build(arch, imagenet=None):
     if arch == "fpn50":
         net = FPN()

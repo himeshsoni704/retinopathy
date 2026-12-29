@@ -54,4 +54,10 @@ All endpoints are reported, whatever their direction. The IDRiD results are not 
 
 ## Changes after this commit
 
-None.
+**29 December 2026, part B, before any part B detector was run on a test set.**
+
+- *Recipe.* A first U-Net was trained for 9000 steps on 384-pixel patches from both training sets. On the DDR validation photographs its pixel-level average precision was 0.34, and it marked dark peripheral retina as haemorrhage where a patch showed no context. The protocol leaves the recipe to be chosen on the validation photographs, so it was replaced: whole photographs at 1024 pixels, one per step, 4000 steps, starting from detectors trained on training photographs only (the patch U-Net above, and the seed 11 feature pyramid network of part A).
+- *Inference.* The part B detectors read the whole photograph at two thirds of the canvas size, and their output is returned to the canvas. Degradation, matching and controls still work on the canvas.
+- *Main score cut of part B.* The cut for 1 false positive per image on the DDR validation photographs, as the protocol says. The IDRiD cut does not exist for these detectors.
+
+**29 December 2026, part A, after the run.** Nothing was changed. The bootstrap code was made faster without changing its random draws. In the TJDR masks the haemorrhage label is 2. The labels are not documented, so they were identified from size and brightness: 1 and 4 are brighter than the retina around them (hard and soft exudates), and 2 and 3 are darker (haemorrhages, and the much smaller microaneurysms).

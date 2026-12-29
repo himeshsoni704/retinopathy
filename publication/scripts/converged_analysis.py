@@ -35,9 +35,9 @@ FAMILIES, LEVELS = ("defocus", "motion", "contrast"), (2, 5)
 class Maps:
     """Averaged tile probabilities. Only tiles that touch a changed disk are computed again."""
 
-    def __init__(self, net, im):
-        self.net, w = net, im.shape[0]
-        starts = sorted({*range(0, w - P + 1, 192), w - P})
+    def __init__(self, net, im, P=P):
+        self.net, self.P, w = net, P, im.shape[0]
+        starts = sorted({*range(0, w - P + 1, P * 3 // 4), w - P})
         self.pos = [(y, x) for y in starts for x in starts]
         self.den = np.zeros((w, w), np.float32)
         for y, x in self.pos:
@@ -49,7 +49,7 @@ class Maps:
         self.clean = self.total / self.den
 
     def tiles(self, im, pos):
-        out = []
+        out, P = [], self.P
         with torch.inference_mode(), torch.autocast("cpu", torch.bfloat16):
             for j in range(0, len(pos), 4):
                 x = rep.tensor([im[y:y + P, x:x + P] for y, x in pos[j:j + 4]], "cpu").contiguous(memory_format=torch.channels_last)
@@ -57,6 +57,7 @@ class Maps:
         return out
 
     def changed(self, im, center):
+        P = self.P
         use = [i for i, (y, x) in enumerate(self.pos) if y <= center[0] + R and y + P > center[0] - R and x <= center[1] + R and x + P > center[1] - R]
         total = self.total.copy()
         for i, m in zip(use, self.tiles(im, [self.pos[i] for i in use])):

@@ -16,7 +16,7 @@ from PIL import Image
 from scipy import ndimage as ndi
 
 from converged_analysis import FAMILIES, LEVELS, R, Maps, degraded_near, false_positives, match, matched_controls, overlaps, regions, select_cuts
-from detectors import build
+from detectors import Reduced, build
 from dr.blur_evidence import spatial
 from dr.images import degrade, seed_for
 from dr.local_blur import apply_disk, control_center
@@ -25,11 +25,12 @@ RULES, MOST = ("overlap", "iou25"), 10
 BINS = np.linspace(-14, 14, 2801)     # logit bins of the pixel-level precision-recall curve
 
 
-def detector(arch, checkpoint):
+def detector(arch, checkpoint, patch=256):
     torch.set_num_threads(1)
     net = build(arch)
     net.load_state_dict(torch.load(checkpoint, map_location="cpu", weights_only=True))
-    return net.eval().to(memory_format=torch.channels_last)
+    net = net.eval().to(memory_format=torch.channels_last)
+    return Reduced(net) if patch == 1536 else net
 
 
 def load(file):
@@ -44,30 +45,30 @@ def pixel_counts(prob, mask, field):
     return np.stack([np.bincount(b[mask.ravel()], minlength=n), np.bincount(b[(~mask & field).ravel()], minlength=n)])
 
 
-def clean_pass(net, im, masks):
+def clean_pass(net, im, masks, patch):
     truth, n = ndi.label(masks[1])
-    maps = Maps(net, im)
+    maps = Maps(net, im, patch)
     found = regions(maps.clean)
     return maps, truth, found, overlaps(truth, found[0]), np.bincount(truth.ravel(), minlength=n + 1)
 
 
 def validation_item(job):
-    file, arch, checkpoint = job
+    file, arch, checkpoint, patch = job
     im, masks = load(file)
-    maps, truth, found, pairs, area = clean_pass(detector(arch, checkpoint), im, masks)
+    maps, truth, found, pairs, area = clean_pass(detector(arch, checkpoint, patch), im, masks, patch)
     # select_cuts needs only the region numbers at the matched pixels, so the label maps are dropped to save memory.
     return (None, (None, *found[1:]), pairs, area), pixel_counts(maps.clean, masks[1], im.max(2) > 12)
 
 
 def study(job):
-    file, arch, checkpoint, cuts, out = job
+    file, arch, checkpoint, cuts, out, patch = job
     name = file.stem
     target = out / f"{name}.json"
     if target.exists():
         return
     im, masks = load(file)
     photo = Image.fromarray(im)
-    maps, truth, found, pairs, area = clean_pass(detector(arch, checkpoint), im, masks)
+    maps, truth, found, pairs, area = clean_pass(detector(arch, checkpoint, patch), im, masks, patch)
     n, boxes = len(area) - 1, ndi.find_objects(truth)
     np.save(out / f"{name}.npy", pixel_counts(maps.clean, masks[1], im.max(2) > 12))
     clean, hit, ranked = [], {}, []
@@ -128,13 +129,14 @@ def main():
     p.add_argument("--checkpoint", required=True)
     p.add_argument("--cuts", type=Path, help="cuts.json of the IDRiD run. Its cut for 1 false positive per image is the main cut.")
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--patch", type=int, default=256, help="Tile size. 1536 runs the whole photograph at two thirds of its size, as the detectors of part B do.")
     p.add_argument("--workers", type=int, default=4)
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     files = sorted((a.canvases / a.set).glob("*.npz"))
     with ProcessPoolExecutor(a.workers, mp_context=mp.get_context("spawn")) as pool:
         if a.set == "ddr_valid":
-            rows = list(pool.map(validation_item, [(f, a.arch, a.checkpoint) for f in files]))
+            rows = list(pool.map(validation_item, [(f, a.arch, a.checkpoint, a.patch) for f in files]))
             (a.out / "validation_cuts.json").write_text(json.dumps(select_cuts([r[0] for r in rows]), indent=1))
             np.save(a.out / "validation_pixels.npy", np.stack([r[1] for r in rows]))
             return
@@ -145,7 +147,7 @@ def main():
         out = a.out / a.set
         out.mkdir(exist_ok=True)
         (out / "used_cuts.json").write_text(json.dumps(cuts, indent=1))
-        list(pool.map(study, [(f, a.arch, a.checkpoint, cuts, out) for f in files]))
+        list(pool.map(study, [(f, a.arch, a.checkpoint, cuts, out, a.patch) for f in files]))
     print("DONE", a.set, len(files), flush=True)
 
 

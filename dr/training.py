@@ -1,6 +1,8 @@
 import hashlib
 import math
 import random
+import time
+import json
 from pathlib import Path
 
 import numpy as np
@@ -11,7 +13,9 @@ from torch.nn import functional as F
 from torch.utils.data import DataLoader
 
 from .data import Photos, read_manifest
-from .networks import build
+from .epoch_resume import load_epoch, save_epoch
+from .networks import build, tune_grader
+from .runtime import precision, autocast, environment, Profile, protect_all
 
 
 def device_for(name):
@@ -19,6 +23,8 @@ def device_for(name):
 
 
 def loader(data, args, shuffle=False):
+    if args.workers < 0:
+        raise ValueError("workers must be nonnegative")
     return DataLoader(data, batch_size=args.batch, shuffle=shuffle, num_workers=args.workers,
                       pin_memory=device_for(args.device).type == "cuda")
 
@@ -41,29 +47,43 @@ def temperature(logits, targets, binary=False):
     return math.exp(res.x)
 
 
+def donor_identity(frame, args):
+    if not getattr(args, "condition_profile", None):
+        return {}
+    producer = getattr(args, "condition_checkpoint", None)
+    return dict(donor_frame=frame, manifest_hash=digest(args.manifest),
+                producer_hash=digest(producer) if producer else None)
+
+
 def data_for(frame, split, args):
     subset = frame[frame.split == split]
     mode = "natural"
     if args.task == "grade":
-        subset = subset[subset.grade >= 0]  # Retain naturally poor and unknown-quality images.
+        eligibility = getattr(args, "grade_eligibility", "good")
+        subset = subset[subset.grade >= 0]
+        if eligibility == "good":
+            subset = subset[subset.quality == 0]
         if args.robust and split == "train":
-            mode = "balanced"
+            mode = "balanced" if eligibility == "good" else "balanced-real"
     elif args.task == "damage":
         mode = "damage"
     else:
         subset = subset[subset.quality >= 0]
-    return Photos(subset, args.size, args.seed, mode, augment=(split=="train"), exclude=args.exclude)
+    return Photos(subset, args.size, args.seed, mode, augment=(split=="train"), exclude=args.exclude, cache_dir=getattr(args,"cache_dir",None),
+                  condition_profile=getattr(args,"condition_profile",None) if split=="train" else None,
+                  corruption_size=getattr(args,"corruption_size",None),
+                  **(donor_identity(frame, args) if split=="train" else {}))
 
 
 def loss_for(task, output, batch, device, class_weights):
     first, second = output
     if task == "quality":
-        return F.cross_entropy(first, batch["quality"].to(device))
+        return F.cross_entropy(first, batch["quality"].to(device, non_blocking=device.type=="cuda"))
     if task == "grade":
-        y = batch["grade"].to(device)
+        y = batch["grade"].to(device, non_blocking=device.type=="cuda")
         return (F.cross_entropy(first, y, weight=class_weights)
                 +F.binary_cross_entropy_with_logits(second.flatten(), (y>=2).float()))
-    kinds, strength = batch["present"].to(device), batch["severity"].to(device)
+    kinds, strength = batch["present"].to(device, non_blocking=device.type=="cuda"), batch["severity"].to(device, non_blocking=device.type=="cuda")
     severity_loss = F.smooth_l1_loss(second.sigmoid(), strength, reduction="none")
     return F.binary_cross_entropy_with_logits(first,kinds)+(severity_loss*kinds).sum()/kinds.sum().clamp_min(1)
 
@@ -74,7 +94,7 @@ def validation(net, batches, args, device, class_weights):
     total = count = 0
     predictions, labels = [], []
     for batch in batches:
-        out = net(batch["x"].to(device))
+        out = net(batch["x"].to(device, non_blocking=device.type=="cuda"))
         total += loss_for(args.task, out, batch, device, class_weights).item()*len(batch["x"])
         count += len(batch["x"])
         if args.task == "grade":
@@ -85,7 +105,18 @@ def validation(net, batches, args, device, class_weights):
     return -total/count
 
 
+def accumulation_window(step, total, accumulate):
+    """Number of microbatches in the current optimizer window."""
+    if accumulate < 1 or not 0 <= step < total:
+        raise ValueError("Invalid accumulation window")
+    return min(accumulate,total-(step//accumulate)*accumulate)
+
+
 def train(args):
+    output=Path(args.out)
+    protect_all([output,output.with_suffix(output.suffix+".json")],getattr(args,"overwrite",False))
+    if getattr(args,"condition_profile",None) and not (args.task=="damage" or (args.task=="grade" and args.robust)):
+        raise ValueError("Conditioning requires damage training or robust grade training")
     if args.task != "grade":
         args.arch = {"quality":"r50","damage":"r18"}[args.task]
     if args.size < 32 or args.size % 16:
@@ -98,6 +129,8 @@ def train(args):
     val_data = data_for(frame,"select",args)
     device = device_for(args.device)
     net = build(args.task,args.arch,args.size,not args.scratch,args.retinal_weights).to(device)
+    if args.task == "grade":
+        tune_grader(net,args.arch,getattr(args,"tune","default"),getattr(args,"last",1))
     params = [{"params": [p for p in net.encoder.parameters() if p.requires_grad], "lr":1e-4},
               {"params": [p for name,p in net.named_parameters() if not name.startswith("encoder.")], "lr":1e-3}]
     opt = torch.optim.AdamW(params, weight_decay=1e-4)
@@ -106,49 +139,34 @@ def train(args):
             return (e+1)/5
         return .5*(1+math.cos(math.pi*(e-5)/max(1,args.epochs-5)))
     scheduler = torch.optim.lr_scheduler.LambdaLR(opt,schedule)
-    amp = device.type == "cuda"
-    scaler = torch.amp.GradScaler("cuda", enabled=amp)
+    mode = precision(device, getattr(args,"precision","auto"))
+    scaler = torch.amp.GradScaler("cuda", enabled=mode=="fp16")
+    profile = Profile(device)
+    history = []
     counts = np.bincount(train_data.frame.grade.clip(lower=0).astype(int), minlength=5)
     class_weights = torch.tensor(1/np.maximum(counts,1), dtype=torch.float32,device=device)
     batches = loader(train_data,args,True)
     val_batches = loader(val_data,args)
     out = Path(args.out)
     out.parent.mkdir(parents=True,exist_ok=True)
-    best, stale = -float("inf"), 0
-    best_state = None
-    latest = out.with_suffix(out.suffix + ".latest")
-    best_file = out.with_suffix(out.suffix + ".best")
-    start_epoch = 0
-    if out.exists():
-        raise FileExistsError(f"Completed checkpoint already exists: {out}")
-    if latest.exists():
-        saved = torch.load(latest, map_location="cpu", weights_only=True)
-        if saved["manifest"] != digest(args.manifest) or saved["params"] != vars(args):
-            raise ValueError("Resume configuration or manifest differs")
-        net.load_state_dict(saved["state"])
-        opt.load_state_dict(saved["optimizer"])
-        scheduler.load_state_dict(saved["scheduler"])
-        scaler.load_state_dict(saved["scaler"])
-        best, stale, start_epoch = saved["best"], saved["stale"], saved["epoch"] + 1
-        best_state = saved["best_state"]
-        random.setstate(saved["random_state"])
-        n = saved["numpy_state"]
-        np.random.set_state((n[0], np.array(n[1], dtype=np.uint32), n[2], n[3], n[4]))
-        torch.set_rng_state(saved["torch_rng"])
-        if amp and saved["cuda_rng"] is not None:
-            torch.cuda.set_rng_state_all(saved["cuda_rng"])
-        print(f"Resuming after epoch {start_epoch}", flush=True)
-    for epoch in range(start_epoch, args.epochs):
+    identity = dict(manifest=digest(args.manifest),
+                    settings={k:str(v) for k,v in vars(args).items() if k not in ("workers","overwrite","cache_dir")})
+    recovered = load_epoch(net,opt,scaler,device,scheduler,identity)
+    history = recovered.get("history", [])
+    best, stale = recovered.get("best",-float("inf")), recovered.get("stale",0)
+    best_state = recovered.pop("best_state",None)
+    for epoch in range(len(history),args.epochs):
         if stale >= 8:
             break
+        epoch_start = time.perf_counter()
         train_data.epoch = epoch
         net.train()
         opt.zero_grad(set_to_none=True)
         for step,batch in enumerate(batches):
             # Divide final, incomplete accumulation window by its actual length.
-            window = min(args.accumulate,len(batches)-(step//args.accumulate)*args.accumulate)
-            with torch.autocast(device.type, enabled=amp):
-                loss = loss_for(args.task, net(batch["x"].to(device)), batch, device, class_weights)
+            window = accumulation_window(step,len(batches),args.accumulate)
+            with autocast(device, mode):
+                loss = loss_for(args.task, net(batch["x"].to(device, non_blocking=device.type=="cuda")), batch, device, class_weights)
             if not torch.isfinite(loss):
                 raise FloatingPointError("Nonfinite training loss")
             scaler.scale(loss/window).backward()
@@ -158,27 +176,17 @@ def train(args):
                 opt.zero_grad(set_to_none=True)
         scheduler.step()
         score = validation(net,val_batches,args,device,class_weights)
-        print(f"epoch={epoch+1} validation={score:.5f}",flush=True)
+        history.append(dict(epoch=epoch+1, validation=float(score), seconds=time.perf_counter()-epoch_start,
+                            training_samples=len(train_data), microbatches=len(batches)))
+        print(f"{args.task}/{args.arch} epoch={epoch+1}/{args.epochs} validation={score:.5f} "
+              f"seconds={history[-1]['seconds']:.1f}",flush=True)
         if score > best:
             best, stale = score, 0
             best_state = {k:v.detach().cpu().clone() for k,v in net.state_dict().items()}
-            best_tmp = best_file.with_suffix(best_file.suffix + ".tmp")
-            torch.save({"state": best_state, "epoch": epoch, "selection_score": best}, best_tmp)
-            best_tmp.replace(best_file)
         else:
             stale += 1
-        ns = np.random.get_state()
-        recovery = dict(state=net.state_dict(), best_state=best_state, optimizer=opt.state_dict(),
-                        scheduler=scheduler.state_dict(), scaler=scaler.state_dict(),
-                        epoch=epoch, best=best, stale=stale, manifest=digest(args.manifest),
-                        params=vars(args).copy(), random_state=random.getstate(),
-                        numpy_state=(ns[0], ns[1].tolist(), ns[2], ns[3], ns[4]),
-                        torch_rng=torch.get_rng_state(), cuda_rng=torch.cuda.get_rng_state_all() if amp else None)
-        latest_tmp = latest.with_suffix(latest.suffix + ".tmp")
-        torch.save(recovery, latest_tmp)
-        latest_tmp.replace(latest)
-        if stale >= 8:
-            break
+        save_epoch(net,opt,scaler,device,dict(history=history,best=best,stale=stale,
+                                             best_state=best_state),scheduler,identity)
     if best_state is None:
         raise ValueError("Training did not produce a finite validation score")
     net.load_state_dict(best_state)
@@ -188,15 +196,25 @@ def train(args):
         net.eval()
         with torch.no_grad():
             for batch in loader(data_for(frame,"cal",args),args):
-                a,b = net(batch["x"].to(device))
+                a,b = net(batch["x"].to(device, non_blocking=device.type=="cuda"))
                 logits.append(a.cpu())
                 binary.append(b.cpu())
                 labels.append(batch["grade"])
         y = torch.cat(labels)
         temps = [temperature(torch.cat(logits),y), temperature(torch.cat(binary),(y>=2),True)]
     checkpoint = dict(state=best_state, task=args.task, arch=args.arch, size=args.size,
-                      seed=args.seed, temperatures=temps, selection_score=float(best),
+                      seed=args.seed, temperatures=temps, runtime=environment(device),
+                      profile=profile.finish(), precision=mode, history=history,
+                      source_training_images=len(train_data.frame), source_selection_images=len(val_data.frame),
+                      parameter_count=sum(p.numel() for p in net.parameters()),
+                      trainable_parameter_names=[n for n,p in net.named_parameters() if p.requires_grad],
+                      trainable_parameters=sum(p.numel() for p in net.parameters() if p.requires_grad),
+                      condition_profile_sha256=digest(args.condition_profile) if getattr(args,"condition_profile",None) else None,
+                      accumulation_reduction="mean of microbatch losses; actual tail window", selection_score=float(best),
                       run_id=digest(args.manifest), params=vars(args).copy())
     tmp = out.with_suffix(out.suffix+".tmp")
     torch.save(checkpoint,tmp)
     tmp.replace(out)
+    summary = {k:v for k,v in checkpoint.items() if k != "state"}
+    summary["checkpoint_bytes"] = out.stat().st_size
+    out.with_suffix(out.suffix+".json").write_text(json.dumps(summary,indent=2))

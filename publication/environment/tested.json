@@ -1,0 +1,14 @@
+{
+ "python": "3.13.18",
+ "system": "Linux",
+ "packages": {
+  "numpy": "2.5.3",
+  "scipy": "1.18.1",
+  "pandas": "3.0.5",
+  "matplotlib": "3.11.2",
+  "torch": "2.8.0",
+  "torchvision": "0.23.0",
+  "scikit-learn": "1.10.0",
+  "Pillow": "13.0.0.post1"
+ }
+}

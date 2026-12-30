@@ -25,6 +25,20 @@ flowchart LR
     E --> F{Accept / review / retake}
 ```
 
+## Localized degradation study
+
+[`publication/`](publication/README.md) holds the tables, code and tests of the
+haemorrhage study *Localized Image Degradation and Retention of Retinal
+Haemorrhage Detections*. Its numbers and figures can be checked without images,
+a model or a GPU:
+
+```bash
+python -m pip install -r publication/environment/requirements-analysis.txt
+python publication/scripts/reproduce.py all
+```
+
+The rest of this page describes the grading and deferral pipeline.
+
 ## What is implemented
 
 - **Grader:** ResNet-50 / ViT-B/16 / RETFound-MAE options, two heads
@@ -84,7 +98,7 @@ python run_pipeline.py --manifest data/eyeq.csv --out runs/pilot \
 
 Full ensemble, other architectures, single-image prediction, and external
 cohorts are covered by `python -m dr --help` and the stage commands in
-`run_pipeline.py`. Prediction returns grade probabilities, referable
+`run_pipeline.py`, and in the [full guide](docs/DEFERRAL_GUIDE.md). Prediction returns grade probabilities, referable
 probability, quality/degradation scores, estimated error risk, and an
 accept/review/retake route (retake is exploratory).
 
@@ -99,11 +113,9 @@ accept/review/retake route (retake is exploratory).
 - Synthetic degradations are a model of real acquisition defects, not a
   substitute for them; retake thresholds are implementation choices, not
   validated clinical targets.
-- Related earlier finding (separate experiment, not reproduced by this
-  repo's code): under severe blur, haemorrhage-detection retention was 28.9%
-  when blur was centred on the lesion vs. 97.4% nearby — location of
-  degradation mattered as much as severity. Reproducing that paired
-  experiment inside this pipeline is future work.
+- A separate study in this repository asks whether damage on a haemorrhage
+  matters more than the same damage nearby. See
+  [Localized degradation study](#localized-degradation-study).
 
 ## Repository structure
 
@@ -113,6 +125,9 @@ dr/               package: data, images (corruptions), networks,
 run_pipeline.py   end-to-end runner (prints every stage command)
 smoke.py          synthetic no-download verification
 tests/            unit tests
+publication/      localized degradation study: tables, code, protocol, tests
+docs/             full deferral guide and notes on each experiment
+scripts/          launch scripts of the experiments
 research50/       cohort preparation utilities
 requirements.txt  dependencies (install torch separately, see above)
 ```

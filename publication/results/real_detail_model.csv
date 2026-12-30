@@ -1,0 +1,21 @@
+analysis,group,rule,term,estimate,ci_low,ci_high,groups,haemorrhages,photographs
+repeat photographs,stronger,iou25,detail on the haemorrhage,4.708456486429959,-15.830132085706385,17.2573417825818,23,233,
+repeat photographs,stronger,iou25,detail over the photograph,-7.690168652654295,-15.391881564553339,10.693228071226974,23,233,
+repeat photographs,stronger,iou25,detail on the haemorrhage minus detail over the photograph,12.398625139084254,-22.08640642634649,31.70094749497754,23,233,
+all marked haemorrhages,stronger,iou25,detail on the haemorrhage,-6.858698956021909,-11.764785988537954,-3.0325504445590306,176,2808,203.0
+all marked haemorrhages,stronger,iou25,detail nearby,1.194008014006135,-2.5675180018505874,4.1946868996109545,176,2808,203.0
+all marked haemorrhages,stronger,iou25,log area,14.141823455013808,12.764133843797,15.313487882748994,176,2808,203.0
+all marked haemorrhages,stronger,iou25,detail on the haemorrhage minus detail nearby,-8.052706970028044,-14.39708087785733,-1.769571340562987,176,2808,203.0
+repeat photographs,stronger,overlap,detail on the haemorrhage,4.854159018321237,-12.382314188285727,16.685306035506386,23,233,
+repeat photographs,stronger,overlap,detail over the photograph,-6.9833387679192995,-14.876212553489605,11.87195134563756,23,233,
+repeat photographs,stronger,overlap,detail on the haemorrhage minus detail over the photograph,11.837497786240537,-18.11670999131253,30.46801957849708,23,233,
+all marked haemorrhages,stronger,overlap,detail on the haemorrhage,-6.607022987328004,-11.328313679753473,-2.884293484903255,176,2808,203.0
+all marked haemorrhages,stronger,overlap,detail nearby,1.9399719916684888,-1.8968461932437746,4.939478679274885,176,2808,203.0
+all marked haemorrhages,stronger,overlap,log area,14.75605474488049,13.487475724184346,15.829235936792177,176,2808,203.0
+all marked haemorrhages,stronger,overlap,detail on the haemorrhage minus detail nearby,-8.546994978996493,-14.569706244444538,-2.3710263774107427,176,2808,203.0
+repeat photographs,first,iou25,detail on the haemorrhage,2.4008413557046135,-13.249641875163338,15.456734347905938,23,233,
+repeat photographs,first,iou25,detail over the photograph,-8.470266078142163,-16.726067211779256,12.447087526150154,23,233,
+repeat photographs,first,iou25,detail on the haemorrhage minus detail over the photograph,10.871107433846776,-16.024180701329904,30.21534340111264,23,233,
+repeat photographs,first,overlap,detail on the haemorrhage,2.998797782251509,-12.206561599450565,15.93207556682537,23,233,
+repeat photographs,first,overlap,detail over the photograph,-8.865574566980815,-17.697314435881207,14.295357841030441,23,233,
+repeat photographs,first,overlap,detail on the haemorrhage minus detail over the photograph,11.864372349232324,-17.587410031536436,31.75172433349965,23,233,

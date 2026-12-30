@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use this code or these tables, please cite the study. Details will be completed on publication."
+title: "Localized Image Degradation and Retention of Retinal Haemorrhage Detections: code and result tables"
+type: software
+authors:
+  - family-names: Soni
+    given-names: Himesh
+    affiliation: "Department of Computer Science, BITS Pilani, Dubai Campus"
+  - family-names: Venugopalan
+    given-names: Aryan
+    affiliation: "Department of Computer Science, BITS Pilani, Dubai Campus"
+  - family-names: Laturkar
+    given-names: Neil
+    affiliation: "Department of Computer Science, BITS Pilani, Dubai Campus"
+  - family-names: Bhatt
+    given-names: "Arjav Geyal"
+    affiliation: "Department of Computer Science, BITS Pilani, Dubai Campus"
+repository-code: "https://github.com/himeshsoni704/retinopathy"

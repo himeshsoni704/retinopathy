@@ -1,0 +1,18 @@
+{
+ "title": "Localized degradation and retention of retinal haemorrhage detections",
+ "data": {"dataset": "IDRiD segmentation subset", "photographs": 81, "development_ids": "1-54", "test_ids": "55-81",
+          "excluded_ids": [43], "exclusion_reason": "no haemorrhage mask", "selection_ids": [4, 5, 11, 21, 29, 31, 35, 36, 48, 53],
+          "haemorrhages": {"training": 1103, "selection": 260, "test": 536}},
+ "preprocessing": {"field_threshold": 12, "canvas": 1536, "image_resampling": "Lanczos", "mask_resampling": "nearest", "connectivity": 4},
+ "detector": {"architecture": "ResNet-34 U-Net", "encoder": "ImageNet", "decoder": [256, 128, 64, 32, 16], "seeds": [11, 17, 29],
+              "patch": 256, "patches_per_image": 24, "batch": 4, "optimizer": "AdamW", "learning_rate": 0.0003, "clip": 5,
+              "max_epochs": 30, "patience": 7, "epoch_selection_limits": [1, 2, 4, 8], "selected_epochs": {"11": 1, "17": 3, "29": 3}},
+ "operating_point": {"limit_fppi": 1, "thresholds": {"11": 0.80, "17": 0.99, "29": 0.975}, "max_foreground": 0.05, "max_component": 0.10,
+                     "other_limits_fppi": [0.5, 2, 4, 8]},
+ "degradation": {"radius": 48, "nearby_distance": [96, 192], "defocus_sigma": [1, 2, 3, 4, 6], "motion_kernel": [3, 7, 11, 15, 21],
+                 "contrast_factor": [0.85, 0.70, 0.55, 0.40, 0.25], "main_levels": [2, 5]},
+ "matching_rules": ["overlap", "centroid", "iou10", "iou25", "coverage25"],
+ "statistics": {"cluster": "photograph", "draws": 10000, "main_family": 27, "rule_family": 450, "family_defined": "after the runs"},
+ "checkpoint_sha256_prefix": {"11": "085eddd2", "17": "bf4b9e9a", "29": "b62e3856"},
+ "code": {"reported_run_commit": "513cefe", "extension_commit": "bcaac45", "release_base_commit": "ca075f456b572086a64c36a661ce18edcfc4cbf5"}
+}

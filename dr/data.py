@@ -8,6 +8,9 @@ import torch
 from sklearn.model_selection import StratifiedGroupKFold
 from torch.utils.data import Dataset
 from torchvision.transforms import functional as TF
+from .runtime import protect
+from .conditioning import load_profile, eligible_recipes
+from PIL import Image
 from .images import FAMILIES, FAMILY_OF, degrade, prepare, sample_spec, seed_for
 
 SPLITS = ("train", "select", "cal", "fit", "policy", "test")
@@ -26,14 +29,15 @@ def read_manifest(path):
     if frame.groupby("patient").split.nunique().max() > 1:
         raise ValueError("Patient crosses partitions")
     frame["path"] = [str((path.parent / p).resolve()) for p in frame.path]
-    if frame.path.duplicated().any() or not set(frame.split) <= set(SPLITS)|{"external"}:
+    if frame.path.duplicated().any() or not set(frame.split) <= set(SPLITS)|{"external","fusion"}:
         raise ValueError("Duplicate image paths or unknown split names")
     if not set(frame.grade) <= set(range(-1,5)) or not set(frame.quality) <= set(range(-1,3)):
         raise ValueError("Use grade 0..4, quality 0..2, or -1 for unknown")
     return frame
 
 
-def make_eyeq(csvs, root, output, seed):
+def make_eyeq(csvs, root, output, seed, overwrite=False):
+    protect(output,overwrite)
     labels = pd.concat([pd.read_csv(p) for p in csvs], ignore_index=True)
     root = Path(root)
     wanted = set(labels.image)
@@ -65,11 +69,23 @@ def make_eyeq(csvs, root, output, seed):
 
 
 class Photos(Dataset):
-    def __init__(self, frame, size, seed, mode="natural", augment=False, exclude=None):
+    def __init__(self, frame, size, seed, mode="natural", augment=False, exclude=None, cache_dir=None, condition_profile=None, corruption_size=None, donor_patients=None, donor_frame=None, manifest_hash=None, producer_hash=None):
         # natural: original rows. balanced: one clean and one synthetic copy per Good source.
         # suite: original rows plus all 50 variants of Good sources. mixture: one mixed copy per Good source.
+        self.recipes = None
+        if condition_profile:
+            source = frame if donor_frame is None else donor_frame
+            training = source[source.split == "train"]
+            images = set(zip(training.image.astype(str), training.patient.astype(str)))
+            patients = set(training.patient.astype(str))
+            if donor_patients is not None:
+                patients.intersection_update(map(str, donor_patients))
+            profile = load_profile(condition_profile, patients, images=images,
+                                   manifest_hash=manifest_hash, producer_hash=producer_hash)
+            self.recipes = eligible_recipes(profile, exclude)
         if mode in ("balanced","damage","mixture"):
             frame = frame[frame.quality == 0]
+        self.cache_dir, self.corruption_size = cache_dir, corruption_size
         self.frame = frame.reset_index(drop=True)
         self.size, self.seed, self.mode = size, seed, mode
         self.augment, self.exclude, self.epoch = augment, exclude, 0
@@ -88,11 +104,10 @@ class Photos(Dataset):
     def __len__(self):
         return len(self.items)
 
-    def __getitem__(self, index):
+    def view(self, index):
         row_id, op, level = self.items[index]
         row = self.frame.iloc[row_id]
         rng = np.random.default_rng(seed_for(self.seed, self.epoch, row.image, op, level))
-        image = prepare(row.path, self.size)
         if self.mode == "damage":
             roll = rng.random()
             spec = [] if roll < .2 else sample_spec(rng, roll > .65, self.exclude)
@@ -102,19 +117,30 @@ class Photos(Dataset):
             spec = [(op,level)]
         else:
             spec = []
+        if self.recipes and spec and (self.mode=="damage" or op in ("balanced","mixture")):
+            spec = self.recipes[int(rng.integers(len(self.recipes)))]
+        image = prepare(row.path, self.corruption_size if spec and self.corruption_size else self.size, self.cache_dir)
         present = torch.zeros(8)
         severity = torch.zeros(8)
         for operator, strength in spec:
             image = degrade(image, operator, strength, rng)
             k = FAMILIES.index(FAMILY_OF[operator])
             present[k], severity[k] = 1., strength/5
+        if image.size != (self.size,self.size):
+            image = image.resize((self.size,self.size),Image.Resampling.LANCZOS)
         if self.augment:
             if rng.random() < .5:
                 image = TF.hflip(image)
             image = TF.rotate(image, int(rng.choice([0,90,180,270])))
-        return {"x": TF.normalize(TF.to_tensor(image), MEAN, STD),
+        return image, {
                 "grade": int(row.grade), "quality": int(row.quality),
                 "image": str(row.image), "patient": str(row.patient),
                 "family": "+".join(FAMILY_OF[o] for o,s in spec) or "original",
                 "variant": "+".join(f"{o}-{s}" for o,s in spec) or "original",
                 "split": row.split, "present": present, "severity": severity}
+
+
+    def __getitem__(self, index):
+        image, row = self.view(index)
+        row["x"] = TF.normalize(TF.to_tensor(image), MEAN, STD)
+        return row

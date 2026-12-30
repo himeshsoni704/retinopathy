@@ -5,9 +5,9 @@
 | Repository | https://github.com/himeshsoni704/retinopathy |
 | Branch | `publication/reproducibility-release-v2` |
 | Base commit | `ca075f456b572086a64c36a661ce18edcfc4cbf5` (the branch head before this work, unchanged since) |
-| Last commit that changed code, tests, tables or figures | `5c73470bc3ecedf8f62bb7d9e8c253893c0933b0` |
+| Last commit that changed code, tests, tables or figures | `d673b25336375e654ebe8dd5bcbb8ae820a3d1ce` |
 | Pull request | https://github.com/himeshsoni704/retinopathy/pull/2 |
-| Files outside `publication/` changed by this work, apart from three `research50/` files merged from `main` | 0 |
+| Files outside `publication/` changed by this work, apart from two unchanged `research50/` files merged from `main` | 6 |
 
 The branch already existed at the base commit. No history was rewritten, nothing was force-pushed, and `main` and the other branches were left alone.
 
@@ -38,15 +38,24 @@ The branch already existed at the base commit. No history was rewritten, nothing
 | `eaa7915` | Record the change of the part B recipe, chosen on the validation photographs before any test |
 | `69a09d0` | Fix the part B detectors and score cuts before their test results are read |
 | `5c73470` | Add stronger detector results, sensitivity checks, Figure 10 and tests |
+| `a1c059d` | Update release audit |
+| `d036dc4` | Plan more training runs of the stronger detectors before they are trained |
+| `6630a0a` | Plan the test on real loss of detail before any detector is run for it |
+| `c026fb7` | Plan the test with degradation of measured strength before it is run |
+| `4879daf` | Fix the analysis of the repeat photographs before any detector is run on them |
+| `7d07aaa` | Record the four new stronger detectors before they are tested |
+| `665f4b9` | Record the result of the repeat photographs and one check added afterwards |
+| `4bbef0c` | Add six-detector external tests, measured blur, repeat photographs and Figure 8 |
+| `d673b25` | Fix code review findings: separate runs, safe outputs, clear errors, main's training behaviour |
 
 ## Files added
 
-164 files, all in `publication/`:
+187 files, all in `publication/`:
 
-- `scripts/`: 22 scripts. `reproduce.py` is the entry point.
+- `scripts/`: 27 scripts. `reproduce.py` is the entry point.
 - `tests/`: 1 test file.
-- `results/`: 60 files, including SHA-256 values in `MANIFEST.json`.
-- `figures/`: 66 files (PNG, SVG and PDF of each figure).
+- `results/`: 69 files, including SHA-256 values in `MANIFEST.json`.
+- `figures/`: 69 files (PNG, SVG and PDF of each figure).
 - `configs/` and `environment/`: study settings, package lists and tested versions.
 - Documentation: README, reproducibility guide, methods, data, change log, citation file, licence note and manuscript note.
 
@@ -54,9 +63,11 @@ The branch already existed at the base commit. No history was rewritten, nothing
 
 | Test | Result |
 |:---|:---|
-| Publication tests (`python -m unittest discover -s publication/tests`) | 20 of 20 passed |
-| Existing blur tests, 7 files | 32 of 32 passed on 27 December. Not repeated, since only `publication/` has changed |
-| Other existing tests, 17 files | Passed on 27 December; one test skipped itself because of its own requirements |
+| Publication tests (`python -m unittest discover -s publication/tests`) | 26 of 26 passed |
+| All other tests of the repository (`python -m unittest discover -s tests`) | 108 run on 30 December, all passed, of which one skipped itself because of its own requirements |
+| `smoke.py`, whole grading pipeline on generated images | Passed on 30 December |
+| Detector scripts after the code review, on a few real photographs with stored checkpoints | Same output as the stored records |
+| Fresh copy with Python 3.11 and newly installed packages | `reproduce.py all` and the tests passed |
 | `reproduce.py all` | Passed |
 | `reproduce.py data` on a local IDRiD copy | 81 photographs and 80 haemorrhage masks found |
 | Inference with the reported checkpoints | **Not run.** The checkpoint files were not supplied |
@@ -83,7 +94,7 @@ The statistics and figures need only the files in `results/`. Training and evalu
 - IDRiD images and masks, original or refined. Their licence permits sharing with credit, but the repository does not need them.
 - Figure 2, which contains cropped IDRiD images. The script that draws it is included.
 - Per-lesion files such as `private_views.csv`. They hold image names and lesion locations.
-- Model checkpoints, including the seven trained in the revision, raw predictions, caches and private paths.
+- Model checkpoints, including those trained in this work, raw predictions, caches and private paths.
 - Records from DeepDRiD and EyePACS.
 
 A text search found no credentials. Notebooks name two token variables but hold no values.
@@ -96,9 +107,8 @@ A text search found no credentials. Notebooks name two token variables but hold 
 
 ## Needs approval from the authors
 
-1. A licence. `LICENSE_PENDING.md` explains the choices; no licence is in force until one is added.
+1. A licence. `LICENSE_PENDING.md` explains the choices; MIT for the code and CC BY 4.0 for tables and figures is recommended; no licence is in force until one is added.
 2. Names, order and identifiers in `CITATION.cff`.
 3. Whether to share the checkpoints and the per-lesion records.
-4. The choice of `dr/training.py` and `README.md`. `main` was merged into this branch and the branch versions were kept provisionally. The pull request says what `main` would lose and how to reverse it.
-5. Merging the pull request, then making a tagged release with a DOI.
+4. Merging the pull request, then making a tagged release with a DOI.
 

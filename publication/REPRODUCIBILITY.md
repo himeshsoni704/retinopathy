@@ -40,7 +40,9 @@ python publication/scripts/converged_summary.py --help
 
 For the refined masks, extract `Train.tar` and `Test.tar` from https://doi.org/10.5281/zenodo.18676805, run `refined_masks.py`, copy the `cuts.json` of the original run into a new output folder, run `converged_analysis.py --refined`, and join the runs with `refined_summary.py`.
 
-For the external test, download DDR (https://github.com/nkicsl/DDR-dataset) and TJDR (https://github.com/NekoPii/TJDR), build the canvases with `external_data.py`, set the secondary cuts with `external_test.py --set ddr_valid`, run `--set ddr_test` and `--set tjdr_test`, and join the runs with `external_summary.py`. `stronger_detectors.py` trains the detectors of part B, which are tested with `--patch 1536`. On four CPU cores, part A took about three hours.
+For the external test, download DDR (https://github.com/nkicsl/DDR-dataset) and TJDR (https://github.com/NekoPii/TJDR), build the canvases with `external_data.py`, set the secondary cuts with `external_test.py --set ddr_valid`, run `--set ddr_test` and `--set tjdr_test`, and join the runs with `external_summary.py`. `stronger_detectors.py` trains the detectors of part B, which are tested with `--patch 1536`. On four CPU cores, part A took about three hours. Training a stronger detector took about 80 minutes.
+
+For the real loss of detail, download the Real Fundus pairs (https://github.com/dengzhuo-AI/Real-Fundus) and run `real_blur_scale.py`; its `--points` file is the input of `external_test.py --measured`. Build canvases of all TJDR photographs, then run `repeat_photographs.py pairs`, `measure` and, for each detector, `detect`. `real_detail_summary.py` and `repeat_gap_scale.py` write the tables.
 
 `robust_inference.py` needs no images. It rebuilds `robust_intervals.csv` from `clusters_primary_shared.csv`.
 

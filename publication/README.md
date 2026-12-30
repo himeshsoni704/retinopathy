@@ -2,7 +2,7 @@
 
 This folder supports the study *Localized Image Degradation and Retention of Retinal Haemorrhage Detections: A Matched-Control Study in Fundus Photographs* (Himesh Soni, Aryan Venugopalan, Neil Laturkar, Arjav Geyal Bhatt; Department of Computer Science, BITS Pilani, Dubai Campus).
 
-The study asks whether a detector loses a haemorrhage more often when a small region **on** it is degraded than when the same degradation is placed **nearby**. Three ResNet-34 U-Nets were tested on 27 IDRiD photographs with defocus, motion blur and contrast reduction. Six better detectors were then tested, unchanged, on the DDR and TJDR test sets under a [protocol](EXTERNAL_TEST_PROTOCOL.md) published before those data were opened, and two stronger detectors after them.
+The study asks whether a detector loses a haemorrhage more often when a small region **on** it is degraded than when the same degradation is placed **nearby**. Three ResNet-34 U-Nets were tested on 27 IDRiD photographs with defocus, motion blur and contrast reduction. Six better detectors were then tested, unchanged, on the DDR and TJDR test sets under a [protocol](EXTERNAL_TEST_PROTOCOL.md) published before those data were opened, and six stronger detectors after them. Later extensions of the same protocol compare the synthetic degradation with real failed photographs and use repeat photographs of the same eye.
 
 ## Quick start
 
@@ -20,11 +20,12 @@ This takes about a minute on a laptop. It checks the tables, recomputes the inte
 
 | Result | From this folder alone | Also needs |
 |---|---|---|
-| Main effects and intervals (Table 3, Figures 4 and 5) | Yes | |
-| Matching rules, 450 comparisons (Figure 6) | Yes | |
+| Main effects and intervals (Table 3, Figures 4 and S14) | Yes | |
+| Matching rules, 450 comparisons (Figure S15) | Yes | |
 | Small-cluster checks of the 27 main intervals (Table S18) | Yes | |
-| Detectors trained for 16 epochs (Figures 8 and 9, Tables S19 to S23) | Figures redrawn from aggregate tables | IDRiD images and ImageNet weights to train and test again |
-| External test (Figure 10, Tables 5 and S27 to S31) | Figure redrawn from aggregate tables | DDR and TJDR images and the checkpoints |
+| Detectors trained for 16 epochs (Figures 5 and 6, Tables S19 to S23) | Figures redrawn from aggregate tables | IDRiD images and ImageNet weights to train and test again |
+| Real loss of detail (Figure 8, Tables S33 to S38) | Figure redrawn from aggregate tables | TJDR and Real Fundus photographs and the checkpoints |
+| External test (Figure 7, Tables 5 and S27 to S32) | Figure redrawn from aggregate tables | DDR and TJDR images and the checkpoints |
 | Radius and strength (Figures S9 and S3) | Yes | |
 | Other figures and tables | Redrawn from stored aggregate tables | Per-lesion records to rebuild the tables |
 | Detector predictions | No | IDRiD images and the authors' checkpoints |
@@ -46,6 +47,8 @@ The release reproduces the **analysis of stored results**. It does not by itself
 | `scripts/refined_masks.py`, `refined_summary.py` | Alignment of the refined IDRiD masks and comparison of the two versions |
 | `scripts/external_data.py`, `external_test.py`, `external_summary.py`, `external_sensitivity.py` | External test on DDR and TJDR |
 | `scripts/stronger_detectors.py` | Training on IDRiD and DDR photographs |
+| `scripts/real_blur_scale.py` | Strength of blur and contrast loss in real failed photographs |
+| `scripts/repeat_photographs.py`, `real_detail_summary.py`, `repeat_gap_scale.py` | Repeat photographs of the same eye in TJDR |
 | `scripts/robust_inference.py` | Million-draw bootstrap, studentized and jackknife intervals, exchange test |
 | `scripts/export_*.py` | How the authors made the public tables from private records |
 | `results/` | Aggregate and per-image tables; see `results/README.md` |
@@ -59,7 +62,7 @@ The model, degradations and matching live in the main package: `dr/blur_replicat
 - The three detectors of the main analysis are weak: 7.8% to 9.5% sensitivity at the main threshold. The later 16-epoch detectors are better, exploratory and tested on the same photographs.
 - The three seeds share all images and are not independent patient samples.
 - The 27 main endpoints were defined after the experiments.
-- The external test covers two more public datasets with the same synthetic degradation. There is no clinical evaluation. This is not a medical device.
+- The external tests cover two more public datasets with synthetic degradation. Repeat photographs without synthetic change did not confirm the effect; they differed little in sharpness. There is no clinical evaluation. This is not a medical device.
 
 ## Licence
 

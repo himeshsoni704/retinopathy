@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
   "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="416.16pt" height="252.792pt" viewBox="0 0 416.16 252.792" xmlns="http://www.w3.org/2000/svg" version="1.1">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="416.16pt" height="263.88pt" viewBox="0 0 416.16 263.88" xmlns="http://www.w3.org/2000/svg" version="1.1">
  <metadata>
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-27T22:57:27.416129</dc:date>
+    <dc:date>2026-12-30T00:58:24.518311</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -21,8 +21,8 @@
  </defs>
  <g id="figure_1">
   <g id="patch_1">
-   <path d="M 0 252.792 
-L 416.16 252.792 
+   <path d="M 0 263.88 
+L 416.16 263.88 
 L 416.16 0 
 L 0 0 
 z
@@ -30,284 +30,180 @@ z
   </g>
   <g id="axes_1">
    <g id="patch_2">
-    <path d="M 17.9136 77.12832 
-L 122.3712 77.12832 
-Q 126.3888 77.12832 126.3888 74.7444 
-L 126.3888 20.70888 
-Q 126.3888 18.32496 122.3712 18.32496 
-L 17.9136 18.32496 
-Q 13.896 18.32496 13.896 20.70888 
-L 13.896 74.7444 
-Q 13.896 77.12832 17.9136 77.12832 
+    <path d="M 12.844562 81.36973 
+L 124.407669 81.36973 
+Q 128.392066 81.36973 128.392066 77.324108 
+L 128.392066 31.47373 
+Q 128.392066 27.428108 124.407669 27.428108 
+L 12.844562 27.428108 
+Q 8.860165 27.428108 8.860165 31.47373 
+L 8.860165 77.324108 
+Q 8.860165 81.36973 12.844562 81.36973 
 z
-" clip-path="url(#p6b47ea531c)" style="fill: #f3f7fd; stroke: #257de0; stroke-linejoin: miter"/>
+" clip-path="url(#p4fc1752e5c)" style="fill: #f3f7fd; stroke: #257de0; stroke-linejoin: miter"/>
    </g>
    <g id="patch_3">
-    <path d="M 151.8336 77.12832 
-L 256.2912 77.12832 
-Q 260.3088 77.12832 260.3088 74.7444 
-L 260.3088 20.70888 
-Q 260.3088 18.32496 256.2912 18.32496 
-L 151.8336 18.32496 
-Q 147.816 18.32496 147.816 20.70888 
-L 147.816 74.7444 
-Q 147.816 77.12832 151.8336 77.12832 
+    <path d="M 148.978116 81.36973 
+L 260.541223 81.36973 
+Q 264.52562 81.36973 264.52562 77.324108 
+L 264.52562 31.47373 
+Q 264.52562 27.428108 260.541223 27.428108 
+L 148.978116 27.428108 
+Q 144.993719 27.428108 144.993719 31.47373 
+L 144.993719 77.324108 
+Q 144.993719 81.36973 148.978116 81.36973 
 z
-" clip-path="url(#p6b47ea531c)" style="fill: #f3f7fd; stroke: #257de0; stroke-linejoin: miter"/>
+" clip-path="url(#p4fc1752e5c)" style="fill: #f3f7fd; stroke: #257de0; stroke-linejoin: miter"/>
    </g>
    <g id="patch_4">
-    <path d="M 285.7536 77.12832 
-L 390.2112 77.12832 
-Q 394.2288 77.12832 394.2288 74.7444 
-L 394.2288 20.70888 
-Q 394.2288 18.32496 390.2112 18.32496 
-L 285.7536 18.32496 
-Q 281.736 18.32496 281.736 20.70888 
-L 281.736 74.7444 
-Q 281.736 77.12832 285.7536 77.12832 
+    <path d="M 285.111669 81.36973 
+L 396.674777 81.36973 
+Q 400.659174 81.36973 400.659174 77.324108 
+L 400.659174 31.47373 
+Q 400.659174 27.428108 396.674777 27.428108 
+L 285.111669 27.428108 
+Q 281.127273 27.428108 281.127273 31.47373 
+L 281.127273 77.324108 
+Q 281.127273 81.36973 285.111669 81.36973 
 z
-" clip-path="url(#p6b47ea531c)" style="fill: #f3f7fd; stroke: #257de0; stroke-linejoin: miter"/>
+" clip-path="url(#p4fc1752e5c)" style="fill: #f3f7fd; stroke: #257de0; stroke-linejoin: miter"/>
    </g>
    <g id="patch_5">
-    <path d="M 17.9136 156.59232 
-L 122.3712 156.59232 
-Q 126.3888 156.59232 126.3888 154.2084 
-L 126.3888 100.17288 
-Q 126.3888 97.78896 122.3712 97.78896 
-L 17.9136 97.78896 
-Q 13.896 97.78896 13.896 100.17288 
-L 13.896 154.2084 
-Q 13.896 156.59232 17.9136 156.59232 
+    <path d="M 12.844562 175.767568 
+L 197.454942 175.767568 
+Q 201.439339 175.767568 201.439339 171.721946 
+L 201.439339 119.128865 
+Q 201.439339 115.083243 197.454942 115.083243 
+L 12.844562 115.083243 
+Q 8.860165 115.083243 8.860165 119.128865 
+L 8.860165 171.721946 
+Q 8.860165 175.767568 12.844562 175.767568 
 z
-" clip-path="url(#p6b47ea531c)" style="fill: #f3f7fd; stroke: #257de0; stroke-linejoin: miter"/>
+" clip-path="url(#p4fc1752e5c)" style="fill: #f3f7fd; stroke: #257de0; stroke-linejoin: miter"/>
    </g>
    <g id="patch_6">
-    <path d="M 151.8336 156.59232 
-L 256.2912 156.59232 
-Q 260.3088 156.59232 260.3088 154.2084 
-L 260.3088 100.17288 
-Q 260.3088 97.78896 256.2912 97.78896 
-L 151.8336 97.78896 
-Q 147.816 97.78896 147.816 100.17288 
-L 147.816 154.2084 
-Q 147.816 156.59232 151.8336 156.59232 
+    <path d="M 218.705058 175.767568 
+L 403.315438 175.767568 
+Q 407.299835 175.767568 407.299835 171.721946 
+L 407.299835 119.128865 
+Q 407.299835 115.083243 403.315438 115.083243 
+L 218.705058 115.083243 
+Q 214.720661 115.083243 214.720661 119.128865 
+L 214.720661 171.721946 
+Q 214.720661 175.767568 218.705058 175.767568 
 z
-" clip-path="url(#p6b47ea531c)" style="fill: #f3f7fd; stroke: #257de0; stroke-linejoin: miter"/>
+" clip-path="url(#p4fc1752e5c)" style="fill: #f3f7fd; stroke: #257de0; stroke-linejoin: miter"/>
    </g>
    <g id="patch_7">
-    <path d="M 285.7536 156.59232 
-L 390.2112 156.59232 
-Q 394.2288 156.59232 394.2288 154.2084 
-L 394.2288 100.17288 
-Q 394.2288 97.78896 390.2112 97.78896 
-L 285.7536 97.78896 
-Q 281.736 97.78896 281.736 100.17288 
-L 281.736 154.2084 
-Q 281.736 156.59232 285.7536 156.59232 
+    <path d="M 12.844562 249.937297 
+L 197.454942 249.937297 
+Q 201.439339 249.937297 201.439339 245.891676 
+L 201.439339 193.298595 
+Q 201.439339 189.252973 197.454942 189.252973 
+L 12.844562 189.252973 
+Q 8.860165 189.252973 8.860165 193.298595 
+L 8.860165 245.891676 
+Q 8.860165 249.937297 12.844562 249.937297 
 z
-" clip-path="url(#p6b47ea531c)" style="fill: #f3f7fd; stroke: #257de0; stroke-linejoin: miter"/>
+" clip-path="url(#p4fc1752e5c)" style="fill: #fff5ef; stroke: #f47230; stroke-linejoin: miter"/>
    </g>
    <g id="patch_8">
-    <path d="M 17.9136 236.05632 
-L 122.3712 236.05632 
-Q 126.3888 236.05632 126.3888 233.6724 
-L 126.3888 179.63688 
-Q 126.3888 177.25296 122.3712 177.25296 
-L 17.9136 177.25296 
-Q 13.896 177.25296 13.896 179.63688 
-L 13.896 233.6724 
-Q 13.896 236.05632 17.9136 236.05632 
+    <path d="M 218.705058 249.937297 
+L 403.315438 249.937297 
+Q 407.299835 249.937297 407.299835 245.891676 
+L 407.299835 193.298595 
+Q 407.299835 189.252973 403.315438 189.252973 
+L 218.705058 189.252973 
+Q 214.720661 189.252973 214.720661 193.298595 
+L 214.720661 245.891676 
+Q 214.720661 249.937297 218.705058 249.937297 
 z
-" clip-path="url(#p6b47ea531c)" style="fill: #fff5ef; stroke: #f47230; stroke-linejoin: miter"/>
-   </g>
-   <g id="patch_9">
-    <path d="M 151.8336 236.05632 
-L 256.2912 236.05632 
-Q 260.3088 236.05632 260.3088 233.6724 
-L 260.3088 179.63688 
-Q 260.3088 177.25296 256.2912 177.25296 
-L 151.8336 177.25296 
-Q 147.816 177.25296 147.816 179.63688 
-L 147.816 233.6724 
-Q 147.816 236.05632 151.8336 236.05632 
-z
-" clip-path="url(#p6b47ea531c)" style="fill: #fff5ef; stroke: #f47230; stroke-linejoin: miter"/>
-   </g>
-   <g id="patch_10">
-    <path d="M 285.7536 236.05632 
-L 390.2112 236.05632 
-Q 394.2288 236.05632 394.2288 233.6724 
-L 394.2288 179.63688 
-Q 394.2288 177.25296 390.2112 177.25296 
-L 285.7536 177.25296 
-Q 281.736 177.25296 281.736 179.63688 
-L 281.736 233.6724 
-Q 281.736 236.05632 285.7536 236.05632 
-z
-" clip-path="url(#p6b47ea531c)" style="fill: #fff5ef; stroke: #f47230; stroke-linejoin: miter"/>
-   </g>
-   <g id="line2d_1">
-    <path d="M 337.9824 77.12832 
-L 337.9824 87.45864 
-L 70.1424 87.45864 
-" clip-path="url(#p6b47ea531c)" style="fill: none; stroke: #666666; stroke-width: 1.1; stroke-linecap: round"/>
-   </g>
-   <g id="line2d_2">
-    <path d="M 337.9824 156.59232 
-L 337.9824 166.92264 
-L 70.1424 166.92264 
-" clip-path="url(#p6b47ea531c)" style="fill: none; stroke: #666666; stroke-width: 1.1; stroke-linecap: round"/>
+" clip-path="url(#p4fc1752e5c)" style="fill: #eefaf6; stroke: #00b894; stroke-linejoin: miter"/>
    </g>
    <g id="text_1">
-    <text style="font-weight: 700; font-size: 8.8px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #191919" x="70.1424" y="31.72099" transform="rotate(-0 70.1424 31.72099)">Development images</text>
+    <text style="font-weight: 700; font-size: 9px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #191919" x="8.860165" y="13.942703" transform="rotate(-0 8.860165 13.942703)">A  The test of one haemorrhage</text>
    </g>
    <g id="text_2">
-    <text style="font-size: 7.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(21.812306 47.710879)">IDRiD 01 to 54, one without a</text>
-    <text style="font-size: 7.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(22.846572 56.791994)">haemorrhage mask removed</text>
-    <text style="font-size: 7.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(31.064041 66.167375)">43 training, 10 selection</text>
-   </g>
-   <g id="patch_11">
-    <path d="M 129.725684 47.72664 
-Q 134.422779 47.72664 137.890037 47.72664 
-" style="fill: none; stroke: #666666; stroke-width: 1.1; stroke-linecap: round"/>
-    <path d="M 134.490037 46.02664 
-L 137.890037 47.72664 
-L 134.490037 49.42664 
-z
-" style="fill: #666666; stroke: #666666; stroke-width: 1.1; stroke-linecap: round"/>
+    <text style="font-weight: 700; font-size: 8.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #191919" x="68.626116" y="40.390261" transform="rotate(-0 68.626116 40.390261)">Found when clean</text>
    </g>
    <g id="text_3">
-    <text style="font-weight: 700; font-size: 8.8px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #191919" x="204.0624" y="31.727264" transform="rotate(-0 204.0624 31.727264)">Three detectors</text>
+    <text style="font-size: 7.2px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(32.212116 60.670813)">One-to-one match with</text>
+    <text style="font-size: 7.2px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(25.196616 69.419094)">an annotated haemorrhage</text>
+   </g>
+   <g id="patch_9">
+    <path d="M 131.058544 54.398919 
+Q 136.694554 54.398919 141.100725 54.398919 
+" style="fill: none; stroke: #666666; stroke-width: 1.1; stroke-linecap: round"/>
+    <path d="M 137.700725 52.698919 
+L 141.100725 54.398919 
+L 137.700725 56.098919 
+z
+" style="fill: #666666; stroke: #666666; stroke-width: 1.1; stroke-linecap: round"/>
    </g>
    <g id="text_4">
-    <text style="font-size: 7.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(175.688603 52.737928)">ResNet-34 U-Net</text>
-    <text style="font-size: 7.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(176.979556 61.77395)">seeds 11, 17, 29</text>
-   </g>
-   <g id="patch_12">
-    <path d="M 263.645684 47.72664 
-Q 268.342779 47.72664 271.810037 47.72664 
-" style="fill: none; stroke: #666666; stroke-width: 1.1; stroke-linecap: round"/>
-    <path d="M 268.410037 46.02664 
-L 271.810037 47.72664 
-L 268.410037 49.42664 
-z
-" style="fill: #666666; stroke: #666666; stroke-width: 1.1; stroke-linecap: round"/>
+    <text style="font-weight: 700; font-size: 8.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #191919" x="204.759669" y="40.384272" transform="rotate(-0 204.759669 40.384272)">Same change, two places</text>
    </g>
    <g id="text_5">
-    <text style="font-weight: 700; font-size: 8.8px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #191919" x="337.9824" y="31.727264" transform="rotate(-0 337.9824 31.727264)">Threshold locked</text>
+    <text style="font-size: 7.2px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(151.331732 59.95925)">48-pixel disk on the haemorrhage</text>
+    <text style="font-size: 7.2px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(174.543857 69.419094)">or on nearby retina</text>
+   </g>
+   <g id="patch_10">
+    <path d="M 267.192098 54.398919 
+Q 272.828107 54.398919 277.234279 54.398919 
+" style="fill: none; stroke: #666666; stroke-width: 1.1; stroke-linecap: round"/>
+    <path d="M 273.834279 52.698919 
+L 277.234279 54.398919 
+L 273.834279 56.098919 
+z
+" style="fill: #666666; stroke: #666666; stroke-width: 1.1; stroke-linecap: round"/>
    </g>
    <g id="text_6">
-    <text style="font-size: 7.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(304.465603 52.104303)">Development limit of</text>
-    <text style="font-size: 7.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(296.029603 61.479684)">1 false positive per image</text>
-   </g>
-   <g id="patch_13">
-    <path d="M 70.1424 88.66321 
-Q 70.1424 92.623131 70.1424 95.353215 
-" style="fill: none; stroke: #666666; stroke-width: 1.1; stroke-linecap: round"/>
-    <path d="M 71.8424 91.953215 
-L 70.1424 95.353215 
-L 68.4424 91.953215 
-z
-" style="fill: #666666; stroke: #666666; stroke-width: 1.1; stroke-linecap: round"/>
+    <text style="font-weight: 700; font-size: 8.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #191919" x="340.893223" y="40.390261" transform="rotate(-0 340.893223 40.390261)">Still found?</text>
    </g>
    <g id="text_7">
-    <text style="font-weight: 700; font-size: 8.8px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #191919" x="70.1424" y="111.18499" transform="rotate(-0 70.1424 111.18499)">Held-out test images</text>
+    <text style="font-size: 7.2px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(307.481286 59.95925)">Target minus control,</text>
+    <text style="font-size: 7.2px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(292.666161 69.419094)">whole photographs resampled</text>
    </g>
    <g id="text_8">
-    <text style="font-size: 7.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(45.876759 132.299631)">IDRiD 55 to 81</text>
-    <text style="font-size: 7.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(19.959994 140.943684)">27 images, 536 haemorrhages</text>
-   </g>
-   <g id="patch_14">
-    <path d="M 129.725684 127.19064 
-Q 134.422779 127.19064 137.890037 127.19064 
-" style="fill: none; stroke: #666666; stroke-width: 1.1; stroke-linecap: round"/>
-    <path d="M 134.490037 125.49064 
-L 137.890037 127.19064 
-L 134.490037 128.89064 
-z
-" style="fill: #666666; stroke: #666666; stroke-width: 1.1; stroke-linecap: round"/>
+    <text style="font-weight: 700; font-size: 9px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #191919" x="8.860165" y="101.597838" transform="rotate(-0 8.860165 101.597838)">B  Where it was applied</text>
    </g>
    <g id="text_9">
-    <text style="font-weight: 700; font-size: 8.8px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #191919" x="204.0624" y="111.191264" transform="rotate(-0 204.0624 111.191264)">Clean detections</text>
+    <text style="font-weight: 700; font-size: 8.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #191919" x="105.149752" y="128.045396" transform="rotate(-0 105.149752 128.045396)">First analysis (IDRiD)</text>
    </g>
    <g id="text_10">
-    <text style="font-size: 7.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(165.806713 131.568303)">42 to 51 haemorrhages</text>
-    <text style="font-size: 7.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(189.664775 140.943684)">per seed</text>
-   </g>
-   <g id="patch_15">
-    <path d="M 263.645684 127.19064 
-Q 268.342779 127.19064 271.810037 127.19064 
-" style="fill: none; stroke: #666666; stroke-width: 1.1; stroke-linecap: round"/>
-    <path d="M 268.410037 125.49064 
-L 271.810037 127.19064 
-L 268.410037 128.89064 
-z
-" style="fill: #666666; stroke: #666666; stroke-width: 1.1; stroke-linecap: round"/>
+    <text style="font-size: 7.2px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(26.913877 146.255815)">Three early-stopped U-Nets, 27 test photographs</text>
+    <text style="font-size: 7.2px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(45.115252 155.715659)">40 to 51 haemorrhages for each seed</text>
+    <text style="font-size: 7.2px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(35.504377 165.175503)">Test photographs had been explored before</text>
    </g>
    <g id="text_11">
-    <text style="font-weight: 700; font-size: 8.8px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #191919" x="337.9824" y="111.191264" transform="rotate(-0 337.9824 111.191264)">Valid nearby control</text>
+    <text style="font-weight: 700; font-size: 8.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #191919" x="311.010248" y="128.039407" transform="rotate(-0 311.010248 128.039407)">Fixed-length training (IDRiD)</text>
    </g>
    <g id="text_12">
-    <text style="font-size: 7.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(295.819166 131.568303)">40 to 51 haemorrhages in</text>
-    <text style="font-size: 7.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(296.230791 140.943684)">19 to 21 images per seed</text>
-   </g>
-   <g id="patch_16">
-    <path d="M 70.1424 168.12721 
-Q 70.1424 172.087131 70.1424 174.817215 
-" style="fill: none; stroke: #666666; stroke-width: 1.1; stroke-linecap: round"/>
-    <path d="M 71.8424 171.417215 
-L 70.1424 174.817215 
-L 68.4424 171.417215 
-z
-" style="fill: #666666; stroke: #666666; stroke-width: 1.1; stroke-linecap: round"/>
+    <text style="font-size: 7.2px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(229.175498 146.255815)">Six detectors, two architectures, same photographs</text>
+    <text style="font-size: 7.2px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(248.784248 155.715659)">Region scoring, tissue-matched control</text>
+    <text style="font-size: 7.2px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(292.80381 165.175503)">Exploratory</text>
    </g>
    <g id="text_13">
-    <text style="font-weight: 700; font-size: 8.8px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #191919" x="70.1424" y="190.655264" transform="rotate(-0 70.1424 190.655264)">Matched pair of views</text>
+    <text style="font-weight: 700; font-size: 8.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #191919" x="105.149752" y="202.215125" transform="rotate(-0 105.149752 202.215125)">External test (DDR and TJDR)</text>
    </g>
    <g id="text_14">
-    <text style="font-size: 7.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(22.425119 206.344613)">Same 48 px disk and change</text>
-    <text style="font-size: 7.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(24.483822 215.719994)">Target: on the haemorrhage</text>
-    <text style="font-size: 7.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(26.130322 225.095375)">Nearby: 96 to 192 px away</text>
-   </g>
-   <g id="patch_17">
-    <path d="M 129.725684 206.65464 
-Q 134.422779 206.65464 137.890037 206.65464 
-" style="fill: none; stroke: #666666; stroke-width: 1.1; stroke-linecap: round"/>
-    <path d="M 134.490037 204.95464 
-L 137.890037 206.65464 
-L 134.490037 208.35464 
-z
-" style="fill: #666666; stroke: #666666; stroke-width: 1.1; stroke-linecap: round"/>
+    <text style="font-size: 7.2px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(32.520315 220.425545)">The same six detectors and six stronger ones</text>
+    <text style="font-size: 7.2px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(46.906815 229.885389)">338 photographs, not opened before</text>
+    <text style="font-size: 7.2px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(74.734252 239.345232)">Plan published first</text>
    </g>
    <g id="text_15">
-    <text style="font-weight: 700; font-size: 8.8px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #191919" x="204.0624" y="190.64899" transform="rotate(-0 204.0624 190.64899)">Three degradations</text>
+    <text style="font-weight: 700; font-size: 8.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #191919" x="311.010248" y="202.215125" transform="rotate(-0 311.010248 202.215125)">Real loss of detail</text>
    </g>
    <g id="text_16">
-    <text style="font-size: 7.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(162.113072 211.326569)">Defocus, motion, contrast</text>
-    <text style="font-size: 7.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(153.885775 220.409419)">moderate (L2) and severe (L5)</text>
-   </g>
-   <g id="patch_18">
-    <path d="M 263.645684 206.65464 
-Q 268.342779 206.65464 271.810037 206.65464 
-" style="fill: none; stroke: #666666; stroke-width: 1.1; stroke-linecap: round"/>
-    <path d="M 268.410037 204.95464 
-L 271.810037 206.65464 
-L 268.410037 208.35464 
-z
-" style="fill: #666666; stroke: #666666; stroke-width: 1.1; stroke-linecap: round"/>
-   </g>
-   <g id="text_17">
-    <text style="font-weight: 700; font-size: 8.8px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #191919" x="337.9824" y="190.655264" transform="rotate(-0 337.9824 190.655264)">Retention difference</text>
-   </g>
-   <g id="text_18">
-    <text style="font-size: 7.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(304.462712 211.032303)">Target minus nearby</text>
-    <text style="font-size: 7.4px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(297.059244 220.407684)">whole images resampled</text>
+    <text style="font-size: 7.2px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(239.178998 220.425545)">Repeat photographs of the same eye (TJDR)</text>
+    <text style="font-size: 7.2px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(245.23656 229.885389)">Strength of blur in 116 failed photographs</text>
+    <text style="font-size: 7.2px; font-family: 'Liberation Sans', 'Arial', 'DejaVu Sans', sans-serif; fill: #333333" transform="translate(241.77156 239.345232)">Plan published before any detector was run</text>
    </g>
   </g>
  </g>
  <defs>
-  <clipPath id="p6b47ea531c">
-   <rect x="7.2" y="7.2" width="401.76" height="238.392"/>
+  <clipPath id="p4fc1752e5c">
+   <rect x="7.2" y="7.2" width="401.76" height="249.48"/>
   </clipPath>
  </defs>
 </svg>

@@ -26,34 +26,30 @@ def zero(ax, axis="x"):
 
 def workflow(t, out):
     c = t["cohort_cascade"]
-    span = lambda k: f"{c[k].min()} to {c[k].max()}"
-    boxes = [
-        ("Development images", "IDRiD 01 to 54, one without a\nhaemorrhage mask removed\n43 training, 10 selection"),
-        ("Three detectors", "ResNet-34 U-Net\nseeds 11, 17, 29"),
-        ("Threshold locked", "Development limit of\n1 false positive per image"),
-        ("Held-out test images", "IDRiD 55 to 81\n27 images, 536 haemorrhages"),
-        ("Clean detections", f"{span('detected')} haemorrhages\nper seed"),
-        ("Valid nearby control", f"{span('eligible')} haemorrhages in\n{span('eligible_images')} images per seed"),
-        ("Matched pair of views", "Same 48 px disk and change\nTarget: on the haemorrhage\nNearby: 96 to 192 px away"),
-        ("Three degradations", "Defocus, motion, contrast\nmoderate (L2) and severe (L5)"),
-        ("Retention difference", "Target minus nearby\nwhole images resampled"),
-    ]
-    fig, ax = plt.subplots(figsize=(7.2, 4.3))
-    ax.set(xlim=(0, 3), ylim=(0, 3))
+    low, high = c.eligible.min(), c.eligible.max()
+    first = t["external_ddr_clean"][["arch", "seed"]].drop_duplicates().shape[0]
+    more = t["stronger_ddr_clean"][["arch", "seed"]].drop_duplicates().shape[0]
+    word = {2: "two", 6: "six"}
+    fig, ax = plt.subplots(figsize=(7.2, 4.5))
+    ax.set(xlim=(-.05, 12.05), ylim=(0, 7.4))
     ax.axis("off")
-    for i, (head, body) in enumerate(boxes):
-        row, col = divmod(i, 3)
-        x, y = col + .05, 2 - row + .12
-        ax.add_patch(FancyBboxPatch((x, y), .84, .74, boxstyle="round,pad=0,rounding_size=.03", fc="#f3f7fd" if row < 2 else "#fff5ef",
-                                    ec=BLUE if row < 2 else ORANGE, lw=1))
-        ax.text(x + .42, y + .60, head, ha="center", va="center", weight="bold", fontsize=8.8)
-        ax.text(x + .42, y + .28, body, ha="center", va="center", fontsize=7.4, color="#333333", linespacing=1.35)
-        arrow = dict(arrowstyle="-|>", color=MUTED, lw=1.1)
-        if col < 2:
-            ax.annotate("", (x + .95, y + .37), (x + .85, y + .37), arrowprops=arrow)
-        elif row < 2:
-            ax.plot([x + .42, x + .42, .47], [y, y - .13, y - .13], color=MUTED, lw=1.1, solid_capstyle="round")
-            ax.annotate("", (.47, y - .27), (.47, y - .12), arrowprops=arrow)
+
+    def box(x, y, w, h, head, body, color):
+        ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0,rounding_size=.12", fc="#f3f7fd" if color == BLUE else "#fff5ef" if color == ORANGE else "#eefaf6", ec=color, lw=1))
+        ax.text(x + w / 2, y + h - .32, head, ha="center", va="center", weight="bold", fontsize=8.4)
+        ax.text(x + w / 2, y + (h - .5) / 2, body, ha="center", va="center", fontsize=7.2, color="#333333", linespacing=1.4)
+
+    ax.text(0, 7.2, "A  The test of one haemorrhage", weight="bold", fontsize=9)
+    steps = [("Found when clean", "One-to-one match with\nan annotated haemorrhage"), ("Same change, two places", "48-pixel disk on the haemorrhage\nor on nearby retina"), ("Still found?", "Target minus control,\nwhole photographs resampled")]
+    for k, (head, body) in enumerate(steps):
+        box(4.1 * k, 5.2, 3.6, 1.6, head, body, BLUE)
+        if k < 2:
+            ax.annotate("", (4.1 * k + 4.08, 6), (4.1 * k + 3.62, 6), arrowprops=dict(arrowstyle="-|>", color=MUTED, lw=1.1))
+    ax.text(0, 4.6, "B  Where it was applied", weight="bold", fontsize=9)
+    box(0, 2.4, 5.8, 1.8, "First analysis (IDRiD)", f"Three early-stopped U-Nets, 27 test photographs\n{low} to {high} haemorrhages for each seed\nTest photographs had been explored before", BLUE)
+    box(6.2, 2.4, 5.8, 1.8, "Fixed-length training (IDRiD)", f"{word[first].capitalize()} detectors, two architectures, same photographs\nRegion scoring, tissue-matched control\nExploratory", BLUE)
+    box(0, .2, 5.8, 1.8, "External test (DDR and TJDR)", f"The same {word[first]} detectors and {word[more]} stronger ones\n338 photographs, not opened before\nPlan published first", ORANGE)
+    box(6.2, .2, 5.8, 1.8, "Real loss of detail", "Repeat photographs of the same eye (TJDR)\nStrength of blur in 116 failed photographs\nPlan published before any detector was run", AQUA)
     save(fig, out, "figure1_workflow")
 
 
@@ -148,7 +144,7 @@ def severity(t, out):
     ax.grid(axis="y", visible=False)
     ax.legend(handles=[Line2D([], [], color=MUTED, lw=7, alpha=.3, label="Range when one image is left out"), Line2D([], [], color=INK, lw=2.2, label="Adjusted bootstrap interval"),
                        Line2D([], [], color=MUTED, lw=1.2, label="Adjusted jackknife t interval")], loc="upper center", bbox_to_anchor=(.42, -.17), ncols=3, fontsize=7.8)
-    save(fig, out, "figure5_severity")
+    save(fig, out, "figureS14_severity")
 
 
 def radius(t, out):
@@ -195,7 +191,7 @@ def matching(t, out):
     axes[1].set_xlabel(DELTA)
     fig.legend(handles=[Line2D([], [], marker="o", color=BLUE, label="Moderate defocus"), Line2D([], [], marker="o", color=ORANGE, label="Severe defocus"),
                         Line2D([], [], marker="o", color=MUTED, mfc="white", ls="none", label="Fewer than 10 images")], loc="upper center", ncols=3, bbox_to_anchor=(.5, -.05), fontsize=8)
-    save(fig, out, "figure6_matching_rules")
+    save(fig, out, "figureS15_matching_rules")
 
 
 def margin(t, out):
@@ -212,7 +208,7 @@ def margin(t, out):
         ax.grid(axis="x", visible=False)
     axes[0].set_ylabel("Haemorrhages still detected\nafter moderate degradation (%)")
     axes[2].legend(handles=seed_handles(), loc="lower right", fontsize=7.8)
-    save(fig, out, "figure7_margin")
+    save(fig, out, "figureS16_margin")
 
 
 def supplementary(t, out):
@@ -377,10 +373,10 @@ def scoring(t, out):
     fig.legend(handles=[Line2D([], [], color=c, lw=1.8, marker="o", ms=5, label=names[m]) for m, c in colors.items()]
                + [Line2D([], [], color=MUTED, lw=1.6, label="U-Net"), Line2D([], [], color=MUTED, lw=1.6, ls=(0, (4, 2)), label="FPN")],
                loc="upper center", ncols=4, bbox_to_anchor=(.5, -.02), fontsize=8)
-    save(fig, out, "figure8_scoring")
+    save(fig, out, "figure5_scoring")
 
 
-def converged(t, out, limit=1, name="figure9_converged"):
+def converged(t, out, limit=1, name="figure6_converged"):
     d = t["converged_effects"].query("control == 'matched' and limit == @limit")
     fig, axes = plt.subplots(1, 2, figsize=(7.2, 4.2), sharey=True, gridspec_kw=dict(wspace=.08))
     runs = sorted({(a, s) for a, s in zip(d.arch, d.seed)}, key=lambda r: (r[0] != "unet34", r[1]))
@@ -417,7 +413,7 @@ def precision_recall(t, out):
 
 def external(t, out):
     """Main endpoints of the external test. Panel B appears once the detectors of part B have been tested."""
-    parts = [(title, [t[f"{k}_{s}_effects"] for s in ("ddr", "tjdr")]) for title, k in (("Six detectors, unchanged", "external"), ("Two stronger detectors", "stronger")) if f"{k}_ddr_effects" in t]
+    parts = [(title, [t[f"{k}_{s}_effects"] for s in ("ddr", "tjdr")]) for title, k in (("Six detectors, unchanged", "external"), ("Six stronger detectors", "stronger")) if f"{k}_ddr_effects" in t]
     fig, axes = plt.subplots(1, len(parts), figsize=(7.2, 3.4), sharey=True, squeeze=False, gridspec_kw=dict(wspace=.08))
     rows = [(f, l) for f in FAMILIES for l in (2, 5)]
     for ax, letter, (title, sets) in zip(axes[0], "AB", parts):
@@ -436,7 +432,43 @@ def external(t, out):
     fig.supxlabel("Target minus tissue-matched control (percentage points), mean of the detectors", fontsize=8.5, y=.0)
     fig.legend(handles=[Line2D([], [], marker="os"[j], color=MUTED, mfc=(MUTED, "white")[j], ls="none", ms=6, label=n) for j, n in enumerate(("DDR test set, 225 photographs", "TJDR test set, 113 photographs"))],
                loc="upper center", ncols=2, bbox_to_anchor=(.5, -.03), fontsize=8)
-    save(fig, out, "figure10_external")
+    save(fig, out, "figure7_external")
+
+
+def real_detail(t, out):
+    """Strength of real blur, repeat photographs, and all marked haemorrhages."""
+    h, r, m = t["real_blur_scale_histogram"], t["real_detail_repeats"], t["real_detail_model"]
+    fig, axes = plt.subplots(1, 3, figsize=(7.2, 2.9), gridspec_kw=dict(wspace=.42, width_ratios=(1.15, 1.1, 1)))
+    ax, g = axes[0], h[h.measure == "sigma"]
+    ax.bar(range(len(g)), 100 * g.share, color="#9db7d5", width=.8)
+    ticks = [i for i, v in enumerate(g.value) if v in (0, 1, 2, 3, 4, 6, 10, 16)]
+    ax.set(title="A  Real added blur", xlabel="Standard deviation (pixels)", ylabel="Places in failed photographs (%)", xticks=ticks, xticklabels=[f"{g.value.iloc[i]:g}" for i in ticks])
+    top = 100 * g.share.max()
+    ax.set_ylim(0, top * 1.3)
+    for level, name in ((2, "moderate"), (6, "severe")):
+        i = list(g.value).index(level)
+        ax.plot([i, i], [0, top * 1.12], color=INK, lw=1, ls=(0, (3, 2)))
+        ax.text(i, top * 1.15, name, ha="center", fontsize=7.5)
+    ax, names = axes[1], ("smallest third of gaps", "middle third of gaps", "largest third of gaps", "gap of at least 0.1")
+    for j, group in enumerate(("stronger", "first")):
+        for i, n in enumerate(names):
+            e = r[(r.group == group) & (r.rule == "iou25") & (r.detectors == "mean") & (r.subset == n)].iloc[0]
+            y = -i + .15 - .3 * j
+            ax.plot([e.ci_low, e.ci_high], [y, y], color=(BLUE, ORANGE)[j], lw=1.6)
+            marker(ax, e.estimate, y, (BLUE, ORANGE)[j], "os"[j], True, 5)
+    zero(ax)
+    ax.set(title="B  Same haemorrhage twice", xlabel="Sharper minus other photograph\n(percentage points found)", yticks=[0, -1, -2, -3], yticklabels=["Smallest gap", "Middle", "Largest gap", "Main"], ylim=(-3.5, .5))
+    ax.legend(handles=[Line2D([], [], marker="os"[j], color=(BLUE, ORANGE)[j], ls="none", ms=5, label=n) for j, n in enumerate(("Stronger", "First six"))], loc="upper center", bbox_to_anchor=(.5, -.32), ncols=2, fontsize=7.5)
+    ax.grid(axis="y", visible=False)
+    ax = axes[2]
+    for i, n in enumerate(("detail on the haemorrhage", "detail nearby")):
+        e = m[(m.analysis == "all marked haemorrhages") & (m.rule == "iou25") & (m.term == n)].iloc[0]
+        ax.plot([i, i], [e.ci_low, e.ci_high], color=BLUE, lw=1.6)
+        marker(ax, i, e.estimate, BLUE, "o", i == 0, 6)
+    zero(ax, "y")
+    ax.set(title="C  All haemorrhages", ylabel="Points per doubling of detail", xticks=[0, 1], xticklabels=["On it", "Nearby"], xlabel="Place where detail is measured", xlim=(-.6, 1.6))
+    ax.grid(axis="x", visible=False)
+    save(fig, out, "figure8_real_detail")
 
 
 def main():
@@ -457,6 +489,8 @@ def main():
         precision_recall(t, a.out)
     if "external_ddr_effects" in t:
         external(t, a.out)
+    if "real_detail_repeats" in t:
+        real_detail(t, a.out)
 
 
 if __name__ == "__main__":

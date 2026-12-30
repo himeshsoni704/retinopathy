@@ -35,10 +35,21 @@ Effects are target minus nearby, in percentage points. A negative value means mo
 | `external_tjdr_single.csv` | TJDR test set, six unchanged detectors: differences for each detector |
 | `historical_resnet18.csv` | Older ResNet-18 detector |
 | `margin_split.csv` | Retention below and above the median margin |
+| `measured_ddr_effects.csv` | DDR test set, six stronger detectors, blur and contrast loss of measured strength: mean differences |
+| `measured_ddr_single.csv` | DDR test set, six stronger detectors, blur and contrast loss of measured strength: differences for each detector |
+| `measured_tjdr_effects.csv` | TJDR test set, six stronger detectors, blur and contrast loss of measured strength: mean differences |
+| `measured_tjdr_single.csv` | TJDR test set, six stronger detectors, blur and contrast loss of measured strength: differences for each detector |
+| `more_ddr_effects.csv` | DDR test set, the four stronger detectors added later (seeds 17 and 29) alone: mean differences |
+| `more_tjdr_effects.csv` | TJDR test set, the four stronger detectors added later (seeds 17 and 29) alone: mean differences |
 | `operating_point_effects.csv` | Defocus effects at looser limits |
 | `paired_outcomes.csv` | Both kept, target only, nearby only, neither; false positives and pixel change |
 | `peak_probability.csv` | Change in highest probability |
 | `primary_effects_adjusted.csv` | 27 main endpoints with 95% and adjusted intervals (archived table) |
+| `real_blur_scale.csv` | Real Fundus pairs: added blur (sigma, pixels) and contrast left in failed photographs, with the share that reaches the levels of the study |
+| `real_blur_scale_histogram.csv` | Real Fundus pairs: share of places by added blur and by contrast left |
+| `real_detail_gap.csv` | TJDR repeat photographs: gap in local detail next to the fall caused by the blur of the study (natural logarithm) |
+| `real_detail_model.csv` | TJDR: linear models of detection on local detail, in percentage points per doubling |
+| `real_detail_repeats.csv` | TJDR repeat photographs: haemorrhages found in the photograph with more local detail and in the other one |
 | `refined_effects.csv` | Target minus nearby differences when scored with the original and the refined masks, and for a U-Net trained on the refined masks |
 | `refined_mask_agreement.csv` | Original against refined IDRiD haemorrhage masks, by partition |
 | `robust_intervals.csv` | 27 main endpoints: 1,000,000-draw bootstrap, spread of 10,000-draw limits, studentized bootstrap, jackknife and exchange test |
@@ -47,15 +58,15 @@ Effects are target minus nearby, in percentage points. A negative value means mo
 | `scoring_by_epoch.csv` | U-Net seed 17: the same comparison on the selection images after each saved epoch |
 | `sensitivity_by_size.csv` | Clean detection by third of area |
 | `size_effects_loose_limit.csv` | Defocus effects by size at the limit of 8 |
-| `stronger_ddr_clean.csv` | DDR test set, two detectors trained on IDRiD and DDR: clean performance at each score cut |
-| `stronger_ddr_effects.csv` | DDR test set, two detectors trained on IDRiD and DDR: mean differences; `main` marks the prespecified endpoints |
-| `stronger_ddr_severity.csv` | DDR test set, two detectors trained on IDRiD and DDR: severe minus moderate |
-| `stronger_ddr_single.csv` | DDR test set, two detectors trained on IDRiD and DDR: differences for each detector |
-| `stronger_sensitivity.csv` | External test, two detectors trained on IDRiD and DDR: two checks added after the results |
-| `stronger_tjdr_clean.csv` | TJDR test set, two detectors trained on IDRiD and DDR: clean performance at each score cut |
-| `stronger_tjdr_effects.csv` | TJDR test set, two detectors trained on IDRiD and DDR: mean differences; `main` marks the prespecified endpoints |
-| `stronger_tjdr_severity.csv` | TJDR test set, two detectors trained on IDRiD and DDR: severe minus moderate |
-| `stronger_tjdr_single.csv` | TJDR test set, two detectors trained on IDRiD and DDR: differences for each detector |
+| `stronger_ddr_clean.csv` | DDR test set, six detectors trained on IDRiD and DDR: clean performance at each score cut |
+| `stronger_ddr_effects.csv` | DDR test set, six detectors trained on IDRiD and DDR: mean differences; `main` marks the prespecified endpoints |
+| `stronger_ddr_severity.csv` | DDR test set, six detectors trained on IDRiD and DDR: severe minus moderate |
+| `stronger_ddr_single.csv` | DDR test set, six detectors trained on IDRiD and DDR: differences for each detector |
+| `stronger_sensitivity.csv` | External test, six detectors trained on IDRiD and DDR: two checks added after the results |
+| `stronger_tjdr_clean.csv` | TJDR test set, six detectors trained on IDRiD and DDR: clean performance at each score cut |
+| `stronger_tjdr_effects.csv` | TJDR test set, six detectors trained on IDRiD and DDR: mean differences; `main` marks the prespecified endpoints |
+| `stronger_tjdr_severity.csv` | TJDR test set, six detectors trained on IDRiD and DDR: severe minus moderate |
+| `stronger_tjdr_single.csv` | TJDR test set, six detectors trained on IDRiD and DDR: differences for each detector |
 | `superseded_first_run.csv` | First U-Net run, replaced |
 | `test_froc.csv` | Sensitivity against false positives |
 | `test_operating_points.csv` | Clean test performance at each limit and rule (archived table) |
@@ -70,5 +81,6 @@ Effects are target minus nearby, in percentage points. A negative value means mo
 - `n` or `lesions`: haemorrhages. `images` or `groups`: photographs that contribute them.
 - `cluster`, `sum_pp`, `lesions`: photograph label, sum of paired differences, number of haemorrhages.
 - `ci_low`, `ci_high`: 95% interval. `family_low`, `family_high`: adjusted interval.
-- `adjusted_low`, `adjusted_high`: interval adjusted for six endpoints (external test) or 27 (small-cluster checks).
+- `adjusted_low`, `adjusted_high`: interval adjusted for six endpoints (external test), two (`measured_*`) or 27 (small-cluster checks).
+- `found_sharper`, `found_other`: percentage found in the photograph with more and with less local detail. `exchange_p`: exchange test by eye.
 - `status`: `ok`, `few_clusters` (2 to 9 photographs), `one_group` (one photograph, no interval), `no_common_cohort` (not estimable).

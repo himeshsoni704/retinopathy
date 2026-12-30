@@ -130,7 +130,7 @@ class Revision(unittest.TestCase):
         self.assertEqual(set(zip(e.arch, e.seed)), set(zip(c.arch, c.seed)))
 
     def test_external_tables(self):
-        for name, detectors in (("external", 6), ("stronger", 2)):
+        for name, detectors in (("external", 6), ("stronger", 6)):
             for data, photographs, annotated in (("ddr", 225, 6664), ("tjdr", 113, 688)):
                 c = pd.read_csv(RESULTS / f"{name}_{data}_clean.csv")
                 self.assertTrue((c.annotated == annotated).all())
@@ -145,6 +145,43 @@ class Revision(unittest.TestCase):
                 mean = s.groupby(["cut", "rule", "family", "level", "control"]).estimate.mean().reset_index()
                 both = e.merge(mean, on=["cut", "rule", "family", "level", "control"])
                 np.testing.assert_allclose(both.estimate_x, both.estimate_y, atol=1e-3)
+
+    def test_added_training_runs(self):
+        for data in ("ddr", "tjdr"):
+            whole = pd.read_csv(RESULTS / f"stronger_{data}_single.csv").query("rule == 'iou25' and control == 'matched' and cut == 'validation1'")
+            e = pd.read_csv(RESULTS / f"more_{data}_effects.csv").query("main")
+            new = whole[~whole.detector.str.endswith("-11")]
+            self.assertEqual(new.detector.nunique(), 4)
+            both = e.merge(new.groupby(["family", "level"]).estimate.mean().reset_index(), on=["family", "level"])
+            np.testing.assert_allclose(both.estimate_x, both.estimate_y, atol=1e-3)
+            self.assertEqual(len(both), 6)
+
+    def test_measured_strength_tables(self):
+        for data in ("ddr", "tjdr"):
+            e = pd.read_csv(RESULTS / f"measured_{data}_effects.csv")
+            self.assertEqual(int(e.main.sum()), 1)
+            np.testing.assert_allclose(e.estimate, e.target_kept - e.control_kept, atol=1e-3)
+            self.assertTrue((e.adjusted_low <= e.ci_low).all() and (e.adjusted_high >= e.ci_high).all())
+        h = pd.read_csv(RESULTS / "real_blur_scale_histogram.csv")
+        np.testing.assert_allclose(h.groupby("measure").share.sum(), 1)
+        b = pd.read_csv(RESULTS / "real_blur_scale.csv").set_index(["unit", "measure"]).loc[("location", "sigma")]
+        self.assertAlmostEqual(h[(h.measure == "sigma") & (h.value >= 2)].share.sum(), b.share_at_least_moderate, places=6)
+
+    def test_repeat_photograph_tables(self):
+        r = pd.read_csv(RESULTS / "real_detail_repeats.csv")
+        np.testing.assert_allclose(r.estimate, r.found_sharper - r.found_other, atol=1e-3)
+        main = r[r.main]
+        self.assertEqual(len(main), 1)
+        self.assertLess(main.ci_low.item(), 0)     # not confirmed
+        self.assertGreater(main.exchange_p.item(), .05)
+
+    def test_repeat_photograph_analysis_on_known_data(self):
+        from real_detail_summary import difference
+        d = pd.DataFrame(dict(eye=np.repeat(range(12), 2), pair=np.repeat(range(12), 2), s_a=1.0, o_a=0.0))
+        e = difference(d, ["a"])
+        self.assertAlmostEqual(e["estimate"], 100)
+        self.assertLess(e["exchange_p"], .01)
+        self.assertAlmostEqual(difference(d.assign(o_a=1.0), ["a"])["exchange_p"], 1)
 
     def test_score_of_pixels(self):
         from external_summary import pixel_ap

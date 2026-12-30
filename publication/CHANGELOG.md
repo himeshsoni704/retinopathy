@@ -1,11 +1,19 @@
 # Changelog
 
+## More training runs and real loss of detail, 29 December 2026
+
+- Trained four more stronger detectors (seeds 17 and 29 for both architectures) with a plan published before training. `stronger_*.csv` now covers all six; `more_*.csv` covers the four new ones alone.
+- Measured blur and contrast loss in 116 real failed photographs (`real_blur_scale*.csv`) and repeated the external test at that strength (`measured_*.csv`).
+- Tested all detectors on haemorrhages photographed twice in TJDR (`real_detail_*.csv`). The planned effect was not confirmed. One descriptive check was added afterwards (`real_detail_gap.csv`).
+- Added Figure 8 and redrew Figure 1. Moved the severity, matching-rule and margin figures to the supplement as S14, S15 and S16. Figures 8, 9 and 10 became 5, 6 and 7.
+- Corrected the statement on TJDR: its repository has an Apache 2.0 licence, which does not say whether it covers the photographs.
+
 ## External test, 29 December 2026
 
 - Published `EXTERNAL_TEST_PROTOCOL.md` and the test code before DDR and TJDR were opened, then ran the six 16-epoch detectors once, unchanged.
 - Trained two stronger detectors on IDRiD and DDR photographs and tested them in the same way.
 - Added two checks after the results: 22 DDR photographs with a grey background left out, and TJDR photographs of the same eye treated as one unit. No conclusion changed.
-- Added `external_*.csv`, `stronger_*.csv` and Figure 10. The IDRiD tables are unchanged.
+- Added `external_*.csv`, `stronger_*.csv` and Figure 7. The IDRiD tables are unchanged.
 
 ## Revision, 28 December 2026
 

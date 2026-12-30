@@ -40,3 +40,13 @@ class EpochResumeTests(unittest.TestCase):
             update(new,optimizer,schedule)
             self.assertTrue(torch.equal(m.weight,new.weight))
             self.assertEqual(scheduler.state_dict(),schedule.state_dict())
+
+    def test_other_settings_are_refused(self):
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ,DR_STAGE_EPOCH_FILE=str(Path(d)/"epoch.pt")):
+            device, scaler = torch.device("cpu"), torch.amp.GradScaler("cuda",enabled=False)
+            m = torch.nn.Linear(2,1)
+            opt = torch.optim.AdamW(m.parameters())
+            save_epoch(m,opt,scaler,device,{"history":[1]},identity=dict(manifest="a"))
+            self.assertEqual(load_epoch(m,opt,scaler,device,identity=dict(manifest="a")),{"history":[1]})
+            with self.assertRaises(ValueError):
+                load_epoch(m,opt,scaler,device,identity=dict(manifest="b"))

@@ -46,6 +46,7 @@ def main():
     p.add_argument("--trained", nargs="*", default=[])
     p.add_argument("--out", type=Path, required=True)
     a = p.parse_args()
+    a.out.mkdir(parents=True, exist_ok=True)
     agreement(*a.masks).to_csv(a.out / "refined_mask_agreement.csv", index=False)
     rows = []
     for training, scoring, entries in (("original", "original", a.original), ("original", "refined", a.refined), ("refined", "refined", a.trained)):

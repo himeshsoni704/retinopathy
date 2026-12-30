@@ -22,6 +22,7 @@ from detectors import Reduced, build
 from dr.blur_evidence import spatial
 from dr.images import degrade, seed_for
 from dr.local_blur import apply_disk, control_center
+from safe_runs import digest, same_run, write
 
 RULES, MOST = ("overlap", "iou25"), 10
 BINS = np.linspace(-14, 14, 2801)     # logit bins of the pixel-level precision-recall curve
@@ -107,7 +108,7 @@ def study(job):
         return places[a]
 
     order = np.random.default_rng(seed_for("external-order", name)).permutation(n) + 1
-    use, valid = {}, []
+    use = {}
     for key, h in hit.items():
         use[key] = []
         for a in order:
@@ -131,7 +132,7 @@ def study(job):
                         if a in chosen:
                             kept.setdefault((label, rule), {})[arm] = int(a in match(g, gp, truth, area, cuts[label], rule))
                 views += [dict(haemorrhage=a, area=int(area[a]), family=f, level=l, cut=label, rule=rule, **v) for (label, rule), v in kept.items()]
-    target.write_text(json.dumps(dict(photograph=name, clean=clean, ranked=ranked, views=views)))
+    write(target, json.dumps(dict(photograph=name, clean=clean, ranked=ranked, views=views)))
 
 
 def main():
@@ -140,18 +141,22 @@ def main():
     p.add_argument("--set", required=True, choices=["ddr_valid", "ddr_test", "tjdr_test"], help="ddr_valid only sets the secondary score cuts")
     p.add_argument("--arch", choices=["unet34", "fpn50"], required=True)
     p.add_argument("--checkpoint", required=True)
-    p.add_argument("--cuts", type=Path, help="cuts.json of the IDRiD run. Its cut for 1 false positive per image is the main cut.")
+    p.add_argument("--cuts", type=Path, help="cuts.json of the IDRiD run. Its cut for 1 false positive per image is the main cut. Without it, the main cut is the one set on ddr_valid.")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--patch", type=int, default=256, help="Tile size. 1536 runs the whole photograph at two thirds of its size, as the detectors of part B do.")
     p.add_argument("--measured", type=Path, help="Points written by real_blur_scale.py. Uses blur and contrast of measured strength and only the main score cut.")
     p.add_argument("--workers", type=int, default=4)
     a = p.parse_args()
-    a.out.mkdir(parents=True, exist_ok=True)
     files = sorted((a.canvases / a.set).glob("*.npz"))
+    if not files:
+        p.error(f"no canvases in {a.canvases / a.set}; run external_data.py first")
+    if a.set != "ddr_valid" and not (a.out / "validation_cuts.json").exists():
+        p.error("run --set ddr_valid with the same --out first; it sets the score cuts")
+    same_run(a.out, "*.json", arch=a.arch, checkpoint=digest(a.checkpoint), patch=a.patch)
     with ProcessPoolExecutor(a.workers, mp_context=mp.get_context("spawn")) as pool:
         if a.set == "ddr_valid":
             rows = list(pool.map(validation_item, [(f, a.arch, a.checkpoint, a.patch) for f in files]))
-            (a.out / "validation_cuts.json").write_text(json.dumps(select_cuts([r[0] for r in rows]), indent=1))
+            write(a.out / "validation_cuts.json", json.dumps(select_cuts([r[0] for r in rows]), indent=1))
             np.save(a.out / "validation_pixels.npy", np.stack([r[1] for r in rows]))
             return
         extra = json.loads((a.out / "validation_cuts.json").read_text())
@@ -162,8 +167,8 @@ def main():
         if a.measured:
             cuts = dict([next(iter(cuts.items()))])
             measured = pd.read_csv(a.measured)[["sigma", "contrast"]].dropna().to_numpy()
-        out.mkdir(exist_ok=True)
-        (out / "used_cuts.json").write_text(json.dumps(cuts, indent=1))
+        same_run(out, "*.json", cuts=cuts, measured=digest(a.measured) if a.measured else None)
+        write(out / "used_cuts.json", json.dumps(cuts, indent=1))
         list(pool.map(study, [(f, a.arch, a.checkpoint, cuts, out, a.patch, measured) for f in files]))
     print("DONE", a.set, len(files), flush=True)
 

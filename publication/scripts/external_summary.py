@@ -50,6 +50,7 @@ def main():
     p.add_argument("--name", required=True, help="Start of the output file names")
     p.add_argument("--out", type=Path, required=True)
     a = p.parse_args()
+    a.out.mkdir(parents=True, exist_ok=True)
     clean, views = [], []
     for entry in a.runs:
         arch, seed, folder = entry.split(":")

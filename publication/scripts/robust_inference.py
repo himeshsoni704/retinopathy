@@ -79,11 +79,20 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--results", type=Path, default=ROOT / "results")
     p.add_argument("--draws", type=int, default=1000000)
-    p.add_argument("--out", type=Path)
+    p.add_argument("--out", type=Path, default=ROOT / "output" / "recomputed" / "robust_intervals.csv")
     a = p.parse_args()
     table = analyse(pd.read_csv(a.results / "clusters_primary_shared.csv", dtype={"endpoint": str}), a.draws)
-    table.to_csv(a.out or a.results / "robust_intervals.csv", index=False)
+    a.out.parent.mkdir(parents=True, exist_ok=True)
+    table.to_csv(a.out, index=False)
     print(table.round(4).to_string())
+    stored = pd.read_csv(a.results / "robust_intervals.csv", dtype={"endpoint": str})
+    if a.draws == 1000000:
+        both = table.merge(stored, on=KEYS, suffixes=("", "_stored"), validate="one_to_one")
+        gap = max((both[c] - both[c + "_stored"]).abs().max() for c in stored.columns if c not in KEYS)
+        same = len(both) == len(stored) == len(table) and gap < 1e-6
+        print(f"small-cluster checks: {len(both)} rows, largest difference from the stored table {gap:.1e} -> {'match' if same else 'MISMATCH'}")
+        if not same:
+            raise SystemExit(1)
 
 
 if __name__ == "__main__":

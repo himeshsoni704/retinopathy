@@ -131,6 +131,7 @@ def main():
     p.add_argument("--device", default="cpu", choices=["cpu", "cuda"])
     a = p.parse_args()
     from idrid import DEVELOPMENT, SELECT, canvas, components, locate, validate
+    from safe_runs import digest, same_run
     from train_longer_detector import lesion_points
     problems = validate(a.data)
     if problems:
@@ -143,6 +144,7 @@ def main():
                 masks = np.load(Path(a.refined) / f"canvas_{k:02d}.npz")["masks"]
             masks = np.asarray(masks, bool)
             images.append((np.asarray(photo), masks, lesion_points(*components(masks[1]))))
+    same_run(a.out, "*.pt", arch=a.arch, seed=a.seed, imagenet=digest(a.imagenet), refined=bool(a.refined))
     train(a.arch, a.seed, images, a.imagenet, a.out, a.device)
 
 

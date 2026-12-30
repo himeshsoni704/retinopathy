@@ -77,6 +77,7 @@ def main():
     p.add_argument("--first", nargs="+", required=True)
     p.add_argument("--out", type=Path, required=True)
     a = p.parse_args()
+    a.out.mkdir(parents=True, exist_ok=True)
     pairs, m = json.loads(a.pairs.read_text()), pd.read_csv(a.measure)
     eye, repeats, model = eyes(pairs), [], []
     links = pd.DataFrame([dict(l, pa=q["a"], pb=q["b"], pair=f"{q['a']}/{q['b']}", eye=eye[q["a"]], field=q["field"]) for q in pairs for l in q.get("links", [])])

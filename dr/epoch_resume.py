@@ -7,11 +7,15 @@ import numpy as np
 import torch
 
 
-def load_epoch(model, optimizer, scaler, device, scheduler=None):
+def load_epoch(model, optimizer, scaler, device, scheduler=None, identity=None):
     filename = os.environ.get("DR_STAGE_EPOCH_FILE")
     if not filename or not Path(filename).is_file():
         return {}
     state = torch.load(filename, map_location="cpu", weights_only=True)
+    # Files written before this check hold no identity and are accepted as they were.
+    saved = state.pop("identity", None)
+    if identity is not None and saved is not None and saved != identity:
+        raise ValueError(f"Resume configuration or manifest differs from {filename}")
     model.load_state_dict(state.pop("model"))
     optimizer.load_state_dict(state.pop("optimizer"))
     scaler.load_state_dict(state.pop("scaler"))
@@ -27,7 +31,7 @@ def load_epoch(model, optimizer, scaler, device, scheduler=None):
     return state
 
 
-def save_epoch(model, optimizer, scaler, device, progress, scheduler=None):
+def save_epoch(model, optimizer, scaler, device, progress, scheduler=None, identity=None):
     filename = os.environ.get("DR_STAGE_EPOCH_FILE")
     if not filename:
         return
@@ -38,6 +42,8 @@ def save_epoch(model, optimizer, scaler, device, progress, scheduler=None):
                  scaler=scaler.state_dict(), torch_rng=torch.get_rng_state(),
                  python_rng=random.getstate(),
                  numpy_rng=(name,torch.from_numpy(keys.astype(np.int64)),pos,has_gauss,cached))
+    if identity is not None:
+        state["identity"] = identity
     if scheduler is not None:
         state["scheduler"] = scheduler.state_dict()
     if device.type == "cuda":

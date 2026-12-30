@@ -79,7 +79,7 @@ def largest_difference(new, archived, keys):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--results", type=Path, default=ROOT / "results")
-    p.add_argument("--out", type=Path, default=ROOT / "results" / "recomputed")
+    p.add_argument("--out", type=Path, default=ROOT / "output" / "recomputed")
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     failed = False

@@ -13,7 +13,6 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 import torch
 from PIL import Image
 from scipy import ndimage as ndi
@@ -25,6 +24,7 @@ from dr import blur_replication as rep
 from dr.blur_evidence import spatial
 from dr.images import degrade, seed_for
 from dr.local_blur import apply_disk, control_center
+from safe_runs import digest, same_run, write
 
 R, P, LIMITS = 48, rep.P, (1, 2, 4, 8)
 TESTED = (1, 4)
@@ -232,7 +232,7 @@ def study(job):
                                       matched=float(np.mean(v["matched"])) if "matched" in v else None, matched_n=len(v.get("matched", [])),
                                       gap_nearby=gap(near), gap_matched=float(np.mean([d for _, d in same])) if same else None,
                                       score=float(found[2][hit[limit, rule][a]]), cut=cuts[str(limit)]["cut"]))
-    target.write_text(json.dumps(dict(photograph=k, clean=clean, ranked=ranked, whole=globals_, views=views)))
+    write(target, json.dumps(dict(photograph=k, clean=clean, ranked=ranked, whole=globals_, views=views)))
     print(k, len(views), flush=True)
 
 
@@ -260,11 +260,11 @@ def selection_item(job):
 
 def run(files, arch, checkpoint, out, workers, short=False):
     """A short run tests only the limit of 1 and the nearby control. It is used for the refined masks."""
-    out.mkdir(parents=True, exist_ok=True)
+    same_run(out, "photograph-*.json", arch=arch, checkpoint=digest(checkpoint), short=short)
     with ProcessPoolExecutor(workers, mp_context=mp.get_context("spawn")) as pool:
         if not (out / "cuts.json").exists():
             items = list(pool.map(selection_item, [(k, files[k], arch, checkpoint) for k in sorted(SELECT)]))
-            (out / "cuts.json").write_text(json.dumps(select_cuts(items), indent=1))
+            write(out / "cuts.json", json.dumps(select_cuts(items), indent=1))
         cuts = json.loads((out / "cuts.json").read_text())
         list(pool.map(study, [(k, files[k], arch, checkpoint, cuts, out, short) for k in TEST]))
     return cuts

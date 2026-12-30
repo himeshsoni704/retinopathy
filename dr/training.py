@@ -149,7 +149,9 @@ def train(args):
     val_batches = loader(val_data,args)
     out = Path(args.out)
     out.parent.mkdir(parents=True,exist_ok=True)
-    recovered = load_epoch(net,opt,scaler,device,scheduler)
+    identity = dict(manifest=digest(args.manifest),
+                    settings={k:str(v) for k,v in vars(args).items() if k not in ("workers","overwrite","cache_dir")})
+    recovered = load_epoch(net,opt,scaler,device,scheduler,identity)
     history = recovered.get("history", [])
     best, stale = recovered.get("best",-float("inf")), recovered.get("stale",0)
     best_state = recovered.pop("best_state",None)
@@ -184,7 +186,7 @@ def train(args):
         else:
             stale += 1
         save_epoch(net,opt,scaler,device,dict(history=history,best=best,stale=stale,
-                                             best_state=best_state),scheduler)
+                                             best_state=best_state),scheduler,identity)
     if best_state is None:
         raise ValueError("Training did not produce a finite validation score")
     net.load_state_dict(best_state)

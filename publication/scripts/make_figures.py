@@ -198,7 +198,6 @@ def margin(t, out):
     d = t["margin_split"].query("level == 2")
     fig, axes = plt.subplots(1, 3, figsize=(7.2, 2.8), sharey=True, gridspec_kw=dict(wspace=.1))
     for ax, f in zip(axes, FAMILIES):
-        ends = []
         for s in SEEDS:
             g = d.query("family == @f and seed == @s").set_index("half").retained_pct
             ax.plot([0, 1], [g["low"], g["high"]], color=FAMILY[f], lw=2)

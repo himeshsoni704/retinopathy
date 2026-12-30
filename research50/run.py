@@ -28,7 +28,9 @@ def main():
   stages=[]
   for task in ['quality','damage','grade']:
    path=OUT/(task+'.pt')
-   stages.append((f'train_{task}',['train',*common,'--task',task,'--arch','r50','--epochs','50','--accumulate','4','--out',str(path)],path))
+   # Grade on every labelled photograph, as this run was designed. The default keeps good-quality ones only.
+   eligible=['--grade-eligibility','all-labeled'] if task=='grade' else []
+   stages.append((f'train_{task}',['train',*common,'--task',task,'--arch','r50','--epochs','50','--accumulate','4',*eligible,'--out',str(path)],path))
   for split in ['fit','policy','test']:
    stages.append((f'features_{split}',['features',*common,'--split',split,'--mode','suite' if split=='test' else 'balanced-real','--graders',str(OUT/'grade.pt'),'--quality',str(OUT/'quality.pt'),'--damage',str(OUT/'damage.pt'),'--out',str(OUT/(split+'.csv'))],OUT/(split+'.csv')))
   stages.append(('fit_checker',['fit','--fit',str(OUT/'fit.csv'),'--policy',str(OUT/'policy.csv'),'--seed','42','--out',str(OUT/'checker.joblib')],OUT/'checker.joblib'))
@@ -44,7 +46,11 @@ def main():
    record('running',stage=name,command=cmd)
    with (OUT/'pipeline.log').open('a',buffering=1) as log:
     log.write(json.dumps(cmd)+'\n');print(name,flush=True)
-    child=subprocess.Popen(cmd,cwd=ROOT,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
+    # Training saves each finished epoch here, so an interrupted stage continues where it stopped.
+    env=dict(os.environ)
+    env.pop('DR_STAGE_EPOCH_FILE',None)
+    if name.startswith('train_'):env['DR_STAGE_EPOCH_FILE']=str(OUT/(name+'.epoch.pt'))
+    child=subprocess.Popen(cmd,cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
     try:
      while child.poll() is None:
       if shutil.disk_usage(OUT).free<20*1024**3:raise RuntimeError('Disk reserve reached')

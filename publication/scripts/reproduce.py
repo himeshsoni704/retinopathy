@@ -3,10 +3,11 @@
 
   check      confirm the published tables are complete and unchanged
   tables     recompute the intervals from the per-image totals and compare with the stored tables
+  robust     repeat the small-cluster checks with a million resamples and compare
   figures    redraw the figures from the tables
   data       check a local IDRiD copy (--data)
   report     write a provenance report
-  all        check, tables, figures and report
+  all        check, tables, robust, figures and report
 
 Inference with a detector is a separate command, evaluate_detector.py, because it needs the
 IDRiD images and a checkpoint, and neither is distributed here.
@@ -66,14 +67,16 @@ def report(out):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("step", choices=["check", "tables", "figures", "data", "report", "all"])
+    p.add_argument("step", choices=["check", "tables", "robust", "figures", "data", "report", "all"])
     p.add_argument("--data", help="Local IDRiD folder")
     p.add_argument("--out", type=Path, default=ROOT / "output", help="Where figures and the report go")
     a = p.parse_args()
     if a.step in ("check", "all"):
         check()
     if a.step in ("tables", "all"):
-        run("reproduce_statistics.py")
+        run("reproduce_statistics.py", "--out", a.out / "recomputed")
+    if a.step in ("robust", "all"):
+        run("robust_inference.py", "--out", a.out / "recomputed/robust_intervals.csv")
     if a.step in ("figures", "all"):
         run("make_figures.py", "--out", a.out / "figures")
     if a.step == "data":

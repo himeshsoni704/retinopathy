@@ -16,6 +16,7 @@ import torch.nn.functional as F
 
 from idrid import DEVELOPMENT, SELECT, canvas, components, locate, validate
 from dr import blur_replication as rep
+from safe_runs import digest, same_run
 
 
 def load_encoder(net, path):
@@ -54,7 +55,7 @@ def main():
     problems = validate(a.data)
     if problems:
         raise SystemExit("IDRiD copy is incomplete: " + "; ".join(problems[:5]))
-    a.out.mkdir(parents=True, exist_ok=True)
+    same_run(a.out, "*.pt", seed=a.seed, epochs=a.epochs, imagenet=digest(a.imagenet))
     torch.manual_seed(a.seed)
     files, train, select = locate(a.data), [], []
     for k in DEVELOPMENT:

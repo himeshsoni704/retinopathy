@@ -14,7 +14,7 @@ python publication/scripts/reproduce.py all
 python -m unittest discover -s publication/tests -v
 ```
 
-This takes about a minute on a laptop. It checks the tables, recomputes the intervals from per-image totals, redraws the figures into `publication/output/` and writes a provenance report. It needs no images and no model.
+This takes about a minute on a laptop. It checks the tables, recomputes the intervals from per-image totals, repeats the small-cluster checks with a million resamples, redraws the figures into `publication/output/` and writes a provenance report. It needs no images and no model.
 
 ## What can be reproduced
 
@@ -37,7 +37,7 @@ The release reproduces the **analysis of stored results**. It does not by itself
 
 | Path | Content |
 |---|---|
-| `scripts/reproduce.py` | Entry point: `check`, `tables`, `figures`, `data`, `report`, `all` |
+| `scripts/reproduce.py` | Entry point: `check`, `tables`, `robust`, `figures`, `data`, `report`, `all` |
 | `scripts/reproduce_statistics.py` | Bootstrap and jackknife intervals |
 | `scripts/make_figures.py` | All figures except the example photograph |
 | `scripts/evaluate_detector.py` | Paired test with a supplied checkpoint and local IDRiD copy |
@@ -50,6 +50,7 @@ The release reproduces the **analysis of stored results**. It does not by itself
 | `scripts/real_blur_scale.py` | Strength of blur and contrast loss in real failed photographs |
 | `scripts/repeat_photographs.py`, `real_detail_summary.py`, `repeat_gap_scale.py` | Repeat photographs of the same eye in TJDR |
 | `scripts/robust_inference.py` | Million-draw bootstrap, studentized and jackknife intervals, exchange test |
+| `scripts/safe_runs.py` | Stops a script from mixing results of different settings in one folder |
 | `scripts/export_*.py` | How the authors made the public tables from private records |
 | `results/` | Aggregate and per-image tables; see `results/README.md` |
 | `configs/study_protocol.json` | All settings |

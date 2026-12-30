@@ -19,6 +19,7 @@ import torch.nn.functional as F
 
 from detectors import build
 from dr import blur_replication as rep
+from safe_runs import digest, same_run
 
 SIZE, DECAY = 1024, .998
 
@@ -26,7 +27,10 @@ SIZE, DECAY = 1024, .998
 def pack(files, folder):
     """Photographs and masks (haemorrhage, microaneurysm) at the training size, reduced in the same way as at inference."""
     folder.mkdir(parents=True, exist_ok=True)
-    if not (folder / "ready.json").exists():
+    ready, names = folder / "ready.json", [f.stem for f in files]
+    if ready.exists() and json.loads(ready.read_text()) != names:
+        raise SystemExit(f"{folder} was packed from other photographs. Use a new --pack folder.")
+    if not ready.exists():
         im = np.lib.format.open_memmap(folder / "im.npy", "w+", np.uint8, (len(files), SIZE, SIZE, 3))
         lab = np.lib.format.open_memmap(folder / "lab.npy", "w+", np.uint8, (len(files), SIZE, SIZE, 2))
         for i, f in enumerate(files):
@@ -36,7 +40,7 @@ def pack(files, folder):
             both = F.interpolate(both, (SIZE, SIZE), mode="bilinear", align_corners=False, antialias=True)[0].round().clamp(0, 255).byte().permute(1, 2, 0).numpy()
             im[i], lab[i] = both[..., :3], both[..., 3:]
         im.flush(), lab.flush()
-        (folder / "ready.json").write_text(json.dumps([f.stem for f in files]))
+        ready.write_text(json.dumps(names))
     return np.load(folder / "im.npy", mmap_mode="r"), np.load(folder / "lab.npy", mmap_mode="r")
 
 
@@ -123,6 +127,7 @@ def main():
     from idrid import DEVELOPMENT, SELECT
     files = [a.idrid / f"canvas_{k:02d}.npz" for k in DEVELOPMENT if k not in SELECT] + sorted(a.ddr.glob("*.npz"))
     im, lab = pack(files, a.pack)
+    same_run(a.out, "*.pt", arch=a.arch, seed=a.seed, steps=a.steps, start=digest(a.start), photographs=[f.stem for f in files])
     train(a.arch, a.seed, im, lab, a.start, a.out, a.steps, a.threads)
 
 

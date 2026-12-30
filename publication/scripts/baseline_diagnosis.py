@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 from scipy import ndimage as ndi
 
-from converged_analysis import false_positives, match, overlaps, regions
+from converged_analysis import match, overlaps, regions
 from dr.blur_replication import CUTS
 from dr.blur_extension import score_rules
 

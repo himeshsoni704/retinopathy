@@ -40,6 +40,7 @@ def main():
     p.add_argument("--areas", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
     a = p.parse_args()
+    a.out.mkdir(parents=True, exist_ok=True)
     rep = a.runs / "blur-replication-audit-v2"
     areas = {r["image"]: np.array(r["areas"]) for r in json.loads(a.areas.read_text())}
     test = [f"IDRID_{k}" for k in range(55, 82)]

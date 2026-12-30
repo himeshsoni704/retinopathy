@@ -19,6 +19,7 @@ import pandas as pd
 from scipy import ndimage as ndi
 
 import idrid  # noqa: F401  Puts the repository root on the import path.
+from safe_runs import digest, same_run, write
 
 R, LINK, INLIERS = 48, 15, 25
 
@@ -31,6 +32,8 @@ def features(im, smooth=0):
     level = np.sqrt(cv2.GaussianBlur((g - base) ** 2, (0, 0), 24)) + (.5 if smooth else 2)
     inside = cv2.erode(np.uint8(cv2.resize(im.max(2), g.shape[::-1], interpolation=cv2.INTER_AREA) > 12), np.ones((25, 25)))
     points, d = cv2.SIFT_create(3000, contrastThreshold=.015).detectAndCompute(np.uint8(np.clip(128 + 45 * (g - base) / level, 0, 255)), inside)
+    if d is None:
+        return np.zeros((0, 2), np.float32), None
     d = np.sqrt(d / (d.sum(1, keepdims=True) + 1e-6)).astype(np.float32)
     return np.float32([p.pt for p in points]) * 2 + .5, d
 
@@ -43,6 +46,8 @@ def terms(p):
 def register(a, b, smooth=0):
     """Second-order polynomial maps between two photographs, from matched features. None if they cannot be registered."""
     (pa, da), (pb, db) = features(a, smooth), features(b, smooth)
+    if min(len(pa), len(pb)) < INLIERS:
+        return None
     m = [x for x, y in cv2.BFMatcher().knnMatch(da, db, k=2) if x.distance < .75 * y.distance]
     if len(m) < INLIERS:
         return None
@@ -146,7 +151,7 @@ def detect(job):
     maps, truth, found, pairs, area = clean_pass(detector(arch, checkpoint, patch), im, masks, patch)
     hits = {f"{label}/{rule}": sorted(int(k) for k in match(found, pairs, truth, area, cut, rule)) for label, cut in cuts.items() for rule in RULES}
     peak = ndi.maximum(maps.clean, truth, range(1, len(area))) if len(area) > 1 else []
-    (out / f"{name}.json").write_text(json.dumps(dict(photograph=name, hits=hits, peak=[float(x) for x in peak])))
+    write(out / f"{name}.json", json.dumps(dict(photograph=name, hits=hits, peak=[float(x) for x in peak])))
 
 
 def main():
@@ -161,6 +166,10 @@ def main():
     p.add_argument("--patch", type=int, default=256)
     p.add_argument("--workers", type=int, default=4)
     a = p.parse_args()
+    if a.step == "pairs" and not a.pairs:
+        p.error("pairs needs --pairs")
+    if a.step == "detect" and not (a.arch and a.checkpoint and a.cuts):
+        p.error("detect needs --arch, --checkpoint and --cuts")
     pairs = json.loads(a.pairs.read_text()) if a.pairs else None
     every = sorted(f.stem for f in a.canvases.glob("*.npz"))
     if a.step == "measure":
@@ -172,9 +181,9 @@ def main():
             rows = list(pool.map(pair, [(a.canvases, *x) for x in pairs]))
         a.out.write_text(json.dumps(rows))
         return
-    a.out.mkdir(parents=True, exist_ok=True)
     cuts = json.loads(a.cuts.read_text())
-    (a.out / "used_cuts.json").write_text(json.dumps(cuts))
+    same_run(a.out, "*.json", arch=a.arch, checkpoint=digest(a.checkpoint), patch=a.patch, cuts=cuts, pairs=digest(a.pairs) if a.pairs else None)
+    write(a.out / "used_cuts.json", json.dumps(cuts))
     names = sorted({x[k] for x in pairs if x.get("links") for k in "ab"}) if pairs else [n for n in every if load(a.canvases, n)[1][1].any()]
     with ProcessPoolExecutor(a.workers) as pool:
         list(pool.map(detect, [(a.canvases, n, a.arch, a.checkpoint, cuts, a.patch, a.out) for n in names]))

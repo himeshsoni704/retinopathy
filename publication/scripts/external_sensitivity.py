@@ -30,6 +30,7 @@ def main():
     p.add_argument("--name", required=True, help="Start of the output file name")
     p.add_argument("--out", type=Path, required=True)
     a = p.parse_args()
+    a.out.mkdir(parents=True, exist_ok=True)
     c, rows = json.loads(CONFIG.read_text()), []
     ddr, tjdr = views(a.runs, "ddr_test"), views(a.runs, "tjdr_test")
     same = {n: pair[0] for pair in c["tjdr_test_same_eye"] for n in pair}

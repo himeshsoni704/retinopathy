@@ -1,5 +1,14 @@
 # Changelog
 
+## Code review, 30 December 2026
+
+No result changed. Tables rebuilt with the corrected scripts are identical to the published ones.
+
+- A script could continue in an output folder that held results of another checkpoint, threshold or seed, and mix the two. It now stops (`safe_runs.py`). Result files are written in one step, so an interrupted run leaves no broken file.
+- `reproduce.py tables` and `robust_inference.py` wrote inside `results/`; the second replaced a published table. Both now write to `output/`. `reproduce.py all` also repeats the small-cluster checks and compares them.
+- Missing folders, masks, score cuts and options now give a clear message. Summary scripts create their output folder.
+- Outside this folder: `research50/run.py` again grades on all labelled photographs and continues interrupted training stages, as it did on `main`. Saved epochs are refused if the settings or the manifest changed. The front page of `main` is kept, and the longer guide moved to `docs/DEFERRAL_GUIDE.md`.
+
 ## More training runs and real loss of detail, 29 December 2026
 
 - Trained four more stronger detectors (seeds 17 and 29 for both architectures) with a plan published before training. `stronger_*.csv` now covers all six; `more_*.csv` covers the four new ones alone.

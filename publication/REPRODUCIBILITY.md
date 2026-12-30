@@ -6,7 +6,7 @@
 python publication/scripts/reproduce.py all
 ```
 
-The intervals are recomputed with the bootstrap seeds of the original analysis. All 27 main rows and all 429 estimable matching-rule rows agree with the stored tables to rounding error. NumPy's `default_rng` keeps its stream between versions in practice, but this is not guaranteed. A future change would alter interval limits slightly and leave the estimates unchanged.
+The intervals are recomputed with the bootstrap seeds of the original analysis. The same command repeats the small-cluster checks of `robust_intervals.csv` with a million resamples. Everything it writes goes to `publication/output/`, and no published table is changed. All 27 main rows and all 429 estimable matching-rule rows agree with the stored tables to rounding error. NumPy's `default_rng` keeps its stream between versions in practice, but this is not guaranteed. A future change would alter interval limits slightly and leave the estimates unchanged.
 
 ## 2. Detector evaluation (needs data and a checkpoint)
 
@@ -20,7 +20,7 @@ python publication/scripts/evaluate_detector.py --data /path/to/idrid --checkpoi
   --threshold 0.80 --out runs/publication-seed-11 --device cuda
 ```
 
-The output folder holds per-photograph records. Keep it out of version control.
+Use a GPU or several `--workers`: on one CPU core, a photograph with 34 tested haemorrhages took about 11 minutes. The output folder holds per-photograph records. Keep it out of version control.
 
 ## 3. Training (needs data and a GPU)
 
@@ -44,7 +44,7 @@ For the external test, download DDR (https://github.com/nkicsl/DDR-dataset) and 
 
 For the real loss of detail, download the Real Fundus pairs (https://github.com/dengzhuo-AI/Real-Fundus) and run `real_blur_scale.py`; its `--points` file is the input of `external_test.py --measured`. Build canvases of all TJDR photographs, then run `repeat_photographs.py pairs`, `measure` and, for each detector, `detect`. `real_detail_summary.py` and `repeat_gap_scale.py` write the tables.
 
-`robust_inference.py` needs no images. It rebuilds `robust_intervals.csv` from `clusters_primary_shared.csv`.
+Every script that tests or trains a detector records its settings and the checkpoint hash in `run.settings` in its output folder. An interrupted run continues when it is started again with the same settings. With other settings the script stops and asks for a new folder.
 
 ## Environment
 

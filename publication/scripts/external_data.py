@@ -24,9 +24,11 @@ def items(ddr, tjdr):
     out = []
     for split in ("train", "valid", "test") if ddr else ():
         folder = Path(ddr) / split
-        label = next(p for p in (folder / "label", folder / "segmentation label") if p.exists())
+        label = next((p for p in (folder / "label", folder / "segmentation label") if p.exists()), None)
+        if label is None:
+            raise SystemExit(f"No label folder in {folder}")
         for f in sorted((folder / "image").iterdir()):
-            out.append((f"ddr_{split}", f.stem, f, *[next((label / c).glob(f.stem + ".*")) for c in ("MA", "HE")]))
+            out.append((f"ddr_{split}", f.stem, f, *[next((label / c).glob(f.stem + ".*"), label / c / f"{f.stem} (missing)") for c in ("MA", "HE")]))
     if tjdr:
         for f in sorted((Path(tjdr) / "image").iterdir()):
             out.append(("tjdr_test", f.stem, f, Path(tjdr) / "annotation" / f.name, None))
@@ -69,6 +71,8 @@ def main():
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--workers", type=int, default=4)
     a = p.parse_args()
+    if not (a.ddr or a.tjdr):
+        p.error("give --ddr, --tjdr or both")
     a.out.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(a.workers) as pool:
         rows = list(pool.map(prepare, [(i, a.out) for i in items(a.ddr, a.tjdr)], chunksize=4))

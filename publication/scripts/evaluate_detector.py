@@ -3,10 +3,9 @@
 
 --checkpoint is a state dict for dr.blur_replication.build(False), or a stored checkpoint that
 holds one under "model", "net" or "state". Use the threshold that was chosen on the selection photographs.
-Existing per-photograph results are kept, so an interrupted run continues where it stopped.
+An interrupted run continues where it stopped. The output folder must not hold a run with other settings.
 """
 import argparse
-import hashlib
 import json
 import multiprocessing as mp
 from concurrent.futures import ProcessPoolExecutor
@@ -16,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from idrid import TEST, canvas, locate, validate
+from safe_runs import digest, same_run, write
 
 
 def plain(x):
@@ -45,7 +45,7 @@ def one(job):
         torch.set_num_threads(1)
     photo, masks = canvas(files, k)
     result = ext.evaluate_eye(photo, np.asarray(masks, bool), load(checkpoint, device), device, f"IDRID_{k}", f"IDRID_{k}", points, False)
-    target.write_text(json.dumps(result, default=plain))
+    write(target, json.dumps(result, default=plain))
     return k
 
 
@@ -65,6 +65,8 @@ def summarize(out):
     done = [json.loads(p.read_text()) for p in sorted(out.glob("photograph-*.json"))]
     clean = pd.DataFrame([r for d in done for r in d["clean"]])
     views = pd.DataFrame([r for d in done for r in d["views"]])
+    if views.empty:
+        raise SystemExit("No haemorrhage was detected with a valid nearby location at this threshold, so there is no effect to estimate.")
     totals = clean.groupby(["budget", "rule", "tau"]).agg(images=("image", "nunique"), annotated=("annotated", "sum"),
                                                           hits=("hits", "sum"), fp=("fp", "sum")).reset_index()
     totals["sensitivity"], totals["fppi"] = totals.hits / totals.annotated, totals.fp / totals.images
@@ -93,10 +95,10 @@ def main():
     problems = validate(a.data)
     if problems:
         raise SystemExit("IDRiD copy is incomplete: " + "; ".join(problems[:5]))
-    digest = hashlib.sha256(Path(a.checkpoint).read_bytes()).hexdigest()
-    if a.sha256 and digest != a.sha256:
-        raise SystemExit(f"Checkpoint hash {digest} does not match")
-    a.out.mkdir(parents=True, exist_ok=True)
+    checkpoint = digest(a.checkpoint)
+    if a.sha256 and checkpoint != a.sha256.lower():
+        raise SystemExit(f"Checkpoint hash {checkpoint} does not match")
+    same_run(a.out, "photograph-*.json", checkpoint=checkpoint, threshold=a.threshold)
     points = [dict(budget=1.0, tau=a.threshold)]  # every matching rule is scored at this threshold
     files = locate(a.data)
     jobs = [(k, files[k], a.checkpoint, points, a.out, a.device) for k in TEST]
@@ -108,7 +110,7 @@ def main():
     clean, effects = summarize(a.out)
     clean.to_csv(a.out / "clean.csv", index=False)
     effects.to_csv(a.out / "effects.csv", index=False)
-    (a.out / "run.json").write_text(json.dumps(dict(checkpoint_sha256=digest, threshold=a.threshold, device=a.device), indent=1))
+    (a.out / "run.json").write_text(json.dumps(dict(checkpoint_sha256=checkpoint, threshold=a.threshold, device=a.device), indent=1))
     print(effects.to_string(index=False))
 
 

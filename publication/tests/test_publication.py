@@ -207,5 +207,26 @@ class Revision(unittest.TestCase):
         self.assertAlmostEqual(converged_summary.average_precision(ranked, 2)[0], .5 + .5 * 2 / 3)
 
 
+class SafeRuns(unittest.TestCase):
+    def test_other_settings_are_refused(self):
+        from safe_runs import same_run, write
+        with tempfile.TemporaryDirectory() as d:
+            new, old = Path(d) / "new", Path(d) / "old"
+            same_run(new, "*.json", checkpoint="a", cuts={"1": .5})
+            write(new / "photograph.json", "{}")
+            same_run(new, "*.json", checkpoint="a", cuts={"1": .5})
+            with self.assertRaises(SystemExit):
+                same_run(new, "*.json", checkpoint="b", cuts={"1": .5})
+            self.assertEqual(sorted(p.name for p in new.iterdir()), ["photograph.json", "run.settings"])
+            old.mkdir()
+            write(old / "photograph.json", "{}")
+            with self.assertRaises(SystemExit):
+                same_run(old, "*.json", checkpoint="a")
+
+    def test_recomputing_leaves_the_published_tables_alone(self):
+        for f in ("reproduce_statistics.py", "robust_inference.py"):
+            self.assertIn('ROOT / "output" / "recomputed"', (ROOT / "scripts" / f).read_text())
+
+
 if __name__ == "__main__":
     unittest.main()

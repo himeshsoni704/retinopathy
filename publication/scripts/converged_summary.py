@@ -41,6 +41,7 @@ def main():
     p.add_argument("--runs", nargs="+", required=True, help="Entries of the form arch:seed:folder")
     p.add_argument("--out", type=Path, required=True)
     a = p.parse_args()
+    a.out.mkdir(parents=True, exist_ok=True)
     clean, effects, ap, curve, whole, gaps = [], [], [], [], [], []
     for entry in a.runs:
         arch, seed, folder = entry.split(":")
